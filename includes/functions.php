@@ -1,5 +1,6 @@
 <?php
 // includes/functions.php
+declare(strict_types=1);
 
 function require_fields(array $data, array $fields): array {
     $missing = [];
@@ -16,35 +17,44 @@ function validate_sa_id(string $id): bool {
     $sum = 0;
     for ($i = 0; $i < 12; $i++) {
         $d = (int)$id[$i];
-        if ($i % 2 === 1) {
-            $d *= 2;
-            if ($d > 9) $d -= 9;
-        }
+        if ($i % 2 === 1) { $d *= 2; if ($d > 9) $d -= 9; }
         $sum += $d;
     }
     return ((10 - ($sum % 10)) % 10) === (int)$id[12];
 }
 
-/** Ensure user exists, else create with placeholder password (none — schema has no password). */
-function find_or_create_user(PDO $pdo, array $u): string {
-    $stmt = $pdo->prepare("SELECT `ID_num` FROM `DARS DB`.`User` WHERE `ID_num` = ?");
+/** Find or create an Asset_Owner row. All NOT NULL columns are supplied. */
+function find_or_create_owner(PDO $pdo, array $u): string {
+    $stmt = $pdo->prepare("SELECT `ID_num` FROM `DARS_DB`.`Asset_Owner` WHERE `ID_num` = ?");
     $stmt->execute([$u['id_num']]);
     if ($stmt->fetchColumn()) return $u['id_num'];
 
     $stmt = $pdo->prepare(
-        "INSERT INTO `DARS DB`.`User` (`ID_num`,`Name`,`Surname`,`Email`) VALUES (?,?,?,?)"
+        "INSERT INTO `DARS_DB`.`Asset_Owner`
+         (`ID_num`,`Name`,`Surname`,`Passcode_hashed`,`Email`,`Phone`)
+         VALUES (?,?,?,?,?,?)"
     );
-    $stmt->execute([$u['id_num'], $u['name'], $u['surname'], $u['email']]);
+    $stmt->execute([
+        $u['id_num'], $u['name'], $u['surname'],
+        password_hash('prototype', PASSWORD_DEFAULT),
+        $u['email'], $u['phone'],
+    ]);
     return $u['id_num'];
 }
 
-/** Ensure a Security officer row exists for our placeholder SEC001. */
+/** Make sure the fake session's SEC001 row really exists (all NOT NULL columns). */
 function ensure_placeholder_security(PDO $pdo): void {
-    $stmt = $pdo->prepare("SELECT `ID_num` FROM `DARS DB`.`Security` WHERE `ID_num` = ?");
+    $stmt = $pdo->prepare("SELECT `ID_num` FROM `DARS_DB`.`Security` WHERE `ID_num` = ?");
     $stmt->execute(['SEC001']);
     if (!$stmt->fetchColumn()) {
         $pdo->prepare(
-            "INSERT INTO `DARS DB`.`Security` (`ID_num`,`Name`,`Surname`) VALUES (?,?,?)"
-        )->execute(['SEC001', 'Test', 'Officer']);
+            "INSERT INTO `DARS_DB`.`Security`
+             (`ID_num`,`Name`,`Surname`,`Passcode_hashed`,`Email`,`Phone`)
+             VALUES (?,?,?,?,?,?)"
+        )->execute([
+            'SEC001', 'Test', 'Officer',
+            password_hash('prototype', PASSWORD_DEFAULT),
+            'sec001@example.com', '0000000001',
+        ]);
     }
 }

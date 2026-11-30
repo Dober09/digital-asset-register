@@ -14,13 +14,20 @@ SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,N
 -- -----------------------------------------------------
 -- Schema DARS_DB
 -- -----------------------------------------------------
-CREATE SCHEMA IF NOT EXISTS `DARS_DB` ;
-USE `DARS_DB` ;
+CREATE SCHEMA IF NOT EXISTS 'DARS_DB';
+USE 'DARS_DB';
+
+-- Create user for BOTH localhost (socket) and 127.0.0.1 (TCP)
+CREATE USER IF NOT EXISTS 'dars'@'localhost' IDENTIFIED BY 'Dars!2026';
+CREATE USER IF NOT EXISTS 'dars'@'127.0.0.1' IDENTIFIED BY 'Dars!2026';
+GRANT ALL PRIVILEGES ON `DARS_DB`.* TO 'dars'@'localhost';
+GRANT ALL PRIVILEGES ON `DARS_DB`.* TO 'dars'@'127.0.0.1';
+FLUSH PRIVILEGES;
 
 -- -----------------------------------------------------
--- Table `DARS_DB`.`Asset_Owner`
+-- Asset_Owner
 -- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `DARS_DB`.`Asset_Owner` (
+CREATE TABLE IF NOT EXISTS `Asset_Owner` (
   `ID_num` VARCHAR(13) NOT NULL,
   `Name` VARCHAR(45) NOT NULL,
   `Surname` VARCHAR(45) NOT NULL,
@@ -28,36 +35,32 @@ CREATE TABLE IF NOT EXISTS `DARS_DB`.`Asset_Owner` (
   `Email` VARCHAR(255) NOT NULL,
   `Phone` VARCHAR(15) NOT NULL,
   PRIMARY KEY (`ID_num`),
-  UNIQUE INDEX `ID_num_UNIQUE` (`ID_num` ASC) VISIBLE,
-  UNIQUE INDEX `Email_UNIQUE` (`Email` ASC) VISIBLE,
-  UNIQUE INDEX `Phone_UNIQUE` (`Phone` ASC) VISIBLE)
-ENGINE = InnoDB;
-
+  UNIQUE INDEX `ID_num_UNIQUE` (`ID_num` ASC),
+  UNIQUE INDEX `Email_UNIQUE` (`Email` ASC),
+  UNIQUE INDEX `Phone_UNIQUE` (`Phone` ASC)
+) ENGINE = InnoDB;
 
 -- -----------------------------------------------------
--- Table `DARS_DB`.`Asset`
+-- Asset
 -- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `DARS_DB`.`Asset` (
+CREATE TABLE IF NOT EXISTS `Asset` (
   `idAsset` INT NOT NULL AUTO_INCREMENT,
   `Owner_of_Asset` VARCHAR(13) NOT NULL,
   `Asset_Identifier` VARCHAR(50) NOT NULL,
   `Asset_Descriptor` VARCHAR(145) NOT NULL,
   PRIMARY KEY (`idAsset`),
-  UNIQUE INDEX `idAsset_UNIQUE` (`idAsset` ASC) VISIBLE,
-  INDEX `Owner_idx` (`Owner_of_Asset` ASC) VISIBLE,
-  UNIQUE INDEX `Asset_Identifier_UNIQUE` (`Asset_Identifier` ASC) VISIBLE,
+  UNIQUE INDEX `idAsset_UNIQUE` (`idAsset` ASC),
+  UNIQUE INDEX `Asset_Identifier_UNIQUE` (`Asset_Identifier` ASC),
+  INDEX `Owner_idx` (`Owner_of_Asset` ASC),
   CONSTRAINT `fk_Owner`
-    FOREIGN KEY (`Owner_of_Asset`)
-    REFERENCES `DARS_DB`.`Asset_Owner` (`ID_num`)
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION)
-ENGINE = InnoDB;
-
+    FOREIGN KEY (`Owner_of_Asset`) REFERENCES `Asset_Owner` (`ID_num`)
+    ON DELETE NO ACTION ON UPDATE NO ACTION
+) ENGINE = InnoDB;
 
 -- -----------------------------------------------------
--- Table `DARS_DB`.`Security`
+-- Security
 -- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `DARS_DB`.`Security` (
+CREATE TABLE IF NOT EXISTS `Security` (
   `ID_num` VARCHAR(13) NOT NULL,
   `Name` VARCHAR(45) NOT NULL,
   `Surname` VARCHAR(45) NOT NULL,
@@ -65,61 +68,56 @@ CREATE TABLE IF NOT EXISTS `DARS_DB`.`Security` (
   `Email` VARCHAR(255) NOT NULL,
   `Phone` VARCHAR(15) NOT NULL,
   PRIMARY KEY (`ID_num`),
-  UNIQUE INDEX `ID_num_UNIQUE` (`ID_num` ASC) VISIBLE,
-  UNIQUE INDEX `Email_UNIQUE` (`Email` ASC) VISIBLE,
-  UNIQUE INDEX `Phone_UNIQUE` (`Phone` ASC) VISIBLE)
-ENGINE = InnoDB;
-
+  UNIQUE INDEX `ID_num_UNIQUE` (`ID_num` ASC),
+  UNIQUE INDEX `Email_UNIQUE` (`Email` ASC),
+  UNIQUE INDEX `Phone_UNIQUE` (`Phone` ASC)
+) ENGINE = InnoDB;
 
 -- -----------------------------------------------------
--- Table `DARS_DB`.`Asset_Control`
+-- Asset_Control  (ExitTime made nullable — check-in has no exit yet)
 -- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `DARS_DB`.`Asset_Control` (
+CREATE TABLE IF NOT EXISTS `Asset_Control` (
   `LogID` INT NOT NULL AUTO_INCREMENT,
   `Date` DATE NOT NULL,
   `EntryTime` TIME NOT NULL,
-  `ExitTime` TIME NOT NULL,
+  `ExitTime` TIME NULL DEFAULT NULL,
   `Asset` INT NOT NULL,
   `Security` VARCHAR(13) NOT NULL,
   PRIMARY KEY (`LogID`),
-  INDEX `Asset_idx` (`Asset` ASC) VISIBLE,
-  INDEX `Security_idx` (`Security` ASC) VISIBLE,
+  INDEX `Asset_idx` (`Asset` ASC),
+  INDEX `Security_idx` (`Security` ASC),
   CONSTRAINT `fk_Ctrl_Asset`
-    FOREIGN KEY (`Asset`)
-    REFERENCES `DARS_DB`.`Asset` (`idAsset`)
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION,
+    FOREIGN KEY (`Asset`) REFERENCES `Asset` (`idAsset`)
+    ON DELETE NO ACTION ON UPDATE NO ACTION,
   CONSTRAINT `fk_Security`
-    FOREIGN KEY (`Security`)
-    REFERENCES `DARS_DB`.`Security` (`ID_num`)
-    ON DELETE NO ACTION
-    ON UPDATE NO ACTION)
-ENGINE = InnoDB;
-
+    FOREIGN KEY (`Security`) REFERENCES `Security` (`ID_num`)
+    ON DELETE NO ACTION ON UPDATE NO ACTION
+) ENGINE = InnoDB;
 
 -- -----------------------------------------------------
--- Table `DARS_DB`.`Asset_Transfer`
+-- Asset_Transfer  (FKs point at Asset_Owner, not a phantom `User` table)
 -- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `DARS_DB`.`Asset_Transfer` (
+CREATE TABLE IF NOT EXISTS `Asset_Transfer` (
   `LogID` INT NOT NULL AUTO_INCREMENT,
   `Date` DATETIME NOT NULL,
   `Original_Owner` VARCHAR(13) NOT NULL,
   `New_Owner` VARCHAR(13) NOT NULL,
   `Asset` INT NOT NULL,
   PRIMARY KEY (`LogID`),
-
-  UNIQUE INDEX `LogID_UNIQUE` (`LogID` ASC) VISIBLE,
-  INDEX `Provider_idx` (`Original_Owner` ASC, `New_Owner` ASC) VISIBLE,
-  INDEX `New_Owner_idx` (`New_Owner` ASC) VISIBLE,
+  UNIQUE INDEX `LogID_UNIQUE` (`LogID` ASC),
+  INDEX `Provider_idx` (`Original_Owner` ASC, `New_Owner` ASC),
+  INDEX `New_Owner_idx` (`New_Owner` ASC),
   CONSTRAINT `fk_transfer_original`
-    FOREIGN KEY (`Original_Owner`)
-    REFERENCES `DARS DB`.`User` (`ID_num`)
+    FOREIGN KEY (`Original_Owner`) REFERENCES `Asset_Owner` (`ID_num`)
     ON DELETE NO ACTION ON UPDATE NO ACTION,
   CONSTRAINT `fk_transfer_new`
-    FOREIGN KEY (`New_Owner`)
-    REFERENCES `DARS DB`.`User` (`ID_num`)
-    ON DELETE NO ACTION ON UPDATE NO ACTION)
-ENGINE = InnoDB;
+    FOREIGN KEY (`New_Owner`) REFERENCES `Asset_Owner` (`ID_num`)
+    ON DELETE NO ACTION ON UPDATE NO ACTION,
+  CONSTRAINT `fk_transfer_asset`
+    FOREIGN KEY (`Asset`) REFERENCES `Asset` (`idAsset`)
+    ON DELETE NO ACTION ON UPDATE NO ACTION
+) ENGINE = InnoDB;
+
 
 SET SQL_MODE=@OLD_SQL_MODE;
 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS;

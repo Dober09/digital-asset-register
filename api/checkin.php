@@ -1,83 +1,102 @@
 <?php
-// api/checkin.php — POST
-require_once __DIR__ . '/../config/db.php';
+// api/checkin.php  — POST
+// Fields: id_num, name, surname, email, phone, asset_identifier, asset_descriptor
+declare(strict_types=1);
+
+header("Content-Type: application/json; charset=UTF-8");
+header("Access-Control-Allow-Origin: *");
+header("Access-Control-Allow-Methods:  POST");
+header("Access-Control-Allow-Headers: Content-Type, Authorization");
+
 require_once __DIR__ . '/../includes/auth.php';
-require_once __DIR__ . '/../includes/response.php';
+require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/response.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    json_fail('Use POST.', 405);
+    json_fail('Method not allowed. Use POST.', 405);
 }
 
 $in = input();
 $missing = require_fields($in, [
-    'id_num', 'name', 'surname', 'email',
-    'asset_identifier', 'asset_descriptor'
+    'id_num', 'name', 'surname', 'email', 'phone',
+    'asset_identifier', 'asset_descriptor',
 ]);
 if ($missing) {
-    json_fail('Missing required fields.', 422, ['missing' => $missing]);
+    json_fail('Missing required fields: ' . implode(', ', $missing), 422);
 }
 
-if (!validate_sa_id($in['id_num'])) {
-    json_fail('Owner id_num is not a valid 13-digit SA ID.', 422);
+$id_num     = trim((string)$in['id_num']);
+$email      = trim((string)$in['email']);
+$identifier = trim((string)$in['asset_identifier']);
+$descriptor = trim((string)$in['asset_descriptor']);
+
+if (!validate_sa_id($id_num)) {
+    json_fail('Invalid South African ID number (13 digits + Luhn).', 422);
+}
+if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    json_fail('Invalid email address.', 422);
 }
 
 try {
-    ensure_placeholder_security($pdo);
     $pdo->beginTransaction();
 
-    // Does this asset already exist?
-    $stmt = $pdo->prepare("SELECT `idAsset`,`Owner` FROM `DARS DB`.`Asset` WHERE `Asset_Identifier` = ?");
-    $stmt->execute([$in['asset_identifier']]);
-    $existing = $stmt->fetch();
+    ensure_placeholder_security($pdo);
 
-    if ($existing) {
-        $assetId = (int)$existing['idAsset'];
-        $ownerId = $existing['Owner'];
+    find_or_create_owner($pdo, [
+        'id_num'  => $id_num,
+        'name'    => trim((string)$in['name']),
+        'surname' => trim((string)$in['surname']),
+        'email'   => $email,
+        'phone'   => trim((string)$in['phone']),
+    ]);
 
-        // Refuse if it's already inside (open log row)
+    $stmt = $pdo->prepare(
+        "SELECT `idAsset` FROM `DARS_DB`.`Asset` WHERE `Asset_Identifier` = ?"
+    );
+    $stmt->execute([$identifier]);
+    $assetId = $stmt->fetchColumn();
+
+    if ($assetId) {
         $stmt = $pdo->prepare(
-            "SELECT 1 FROM `DARS DB`.`Asset_Control`
-             WHERE `Asset` = ? AND `TimeOut` = '00:00:00' LIMIT 1"
+            "SELECT `LogID` FROM `DARS_DB`.`Asset_Control`
+             WHERE `Asset` = ? AND `ExitTime` IS NULL
+             ORDER BY `LogID` DESC LIMIT 1"
         );
         $stmt->execute([$assetId]);
         if ($stmt->fetchColumn()) {
             $pdo->rollBack();
-            json_fail('Asset is already checked in.', 409);
+            json_fail('Asset is already checked in.', 409, ['asset_id' => (int)$assetId]);
         }
     } else {
-        // First time this identifier is seen → create the Asset row
-        $ownerId = find_or_create_user($pdo, $in);
-        $stmt = $pdo->prepare(
-            "INSERT INTO `DARS DB`.`Asset` (`Owner`,`Asset_Identifier`,`Asset_Descriptor`)
+        $pdo->prepare(
+            "INSERT INTO `DARS_DB`.`Asset`
+             (`Owner_of_Asset`,`Asset_Identifier`,`Asset_Descriptor`)
              VALUES (?,?,?)"
-        );
-        $stmt->execute([$ownerId, $in['asset_identifier'], $in['asset_descriptor']]);
+        )->execute([$id_num, $identifier, $descriptor]);
         $assetId = (int)$pdo->lastInsertId();
     }
 
-    // Open a new movement log. TimeOut = '00:00:00' sentinel = still inside.
-    $stmt = $pdo->prepare(
-        "INSERT INTO `DARS DB`.`Asset_Control`
-         (`Date`,`TimeOut`,`TimeIn`,`Asset`,`Security`)
-         VALUES (CURDATE(), '00:00:00', CURTIME(), ?, ?)"
-    );
-    $stmt->execute([$assetId, current_security_id()]);
+    $pdo->prepare(
+        "INSERT INTO `DARS_DB`.`Asset_Control`
+         (`Date`,`EntryTime`,`ExitTime`,`Asset`,`Security`)
+         VALUES (CURDATE(), CURTIME(), NULL, ?, ?)"
+    )->execute([$assetId, current_security_id()]);
 
     $pdo->commit();
 
     json_ok([
-        'message'    => 'Asset checked in.',
-        'asset_id'   => $assetId,
-        'identifier' => $in['asset_identifier'],
-        'owner_id'   => $ownerId,
-        'logged_by'  => current_security_id(),
+        'message'          => 'Asset checked in successfully.',
+        'asset_id'         => (int)$assetId,
+        'asset_identifier' => $identifier,
+        'owner_id'         => $id_num,
+        'security_id'      => current_security_id(),
     ], 201);
 
 } catch (PDOException $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     if ($e->getCode() === '23000') {
-        json_fail('Asset identifier already exists.', 409);
+        json_fail('Duplicate value (email or phone already belongs to another owner).', 409);
     }
     json_fail('Database error: ' . $e->getMessage(), 500);
 }

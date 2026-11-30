@@ -1,15 +1,13 @@
 <?php
 // config/db.php
-// NOTE: schema name has a space, so we use backticks in every query.
-
-$DB_HOST = 'localhost';
-$DB_NAME = 'DARS DB';
+$DB_HOST = '127.0.0.1';        // 127.0.0.1 forces TCP; 'localhost' may use a socket
+$DB_NAME = 'DARS_DB';
 $DB_USER = 'root';
 $DB_PASS = '';
 
 try {
     $pdo = new PDO(
-        "mysql:host=$DB_HOST;dbname={$DB_NAME};charset=utf8mb4",
+        "mysql:host=$DB_HOST;dbname=$DB_NAME;charset=utf8mb4",
         $DB_USER,
         $DB_PASS,
         [

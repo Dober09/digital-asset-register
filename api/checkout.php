@@ -1,59 +1,68 @@
 <?php
-// api/checkout.php — POST
-require_once __DIR__ . '/../config/db.php';
+// api/checkout.php  — POST
+// Field: asset_identifier
+declare(strict_types=1);
+
+header("Content-Type: application/json; charset=UTF-8");
+header("Access-Control-Allow-Origin: *");
+header("Access-Control-Allow-Methods:  POST");
+header("Access-Control-Allow-Headers: Content-Type, Authorization");
+
 require_once __DIR__ . '/../includes/auth.php';
-require_once __DIR__ . '/../includes/response.php';
+require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/response.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    json_fail('Use POST.', 405);
+    json_fail('Method not allowed. Use POST.', 405);
 }
 
 $in = input();
-if (empty($in['asset_id']) && empty($in['asset_identifier'])) {
-    json_fail('Provide asset_id or asset_identifier.', 422);
+$missing = require_fields($in, ['asset_identifier']);
+if ($missing) {
+    json_fail('Missing required field: asset_identifier', 422);
 }
 
+$identifier = trim((string)$in['asset_identifier']);
+
 try {
-    ensure_placeholder_security($pdo);
     $pdo->beginTransaction();
 
-    // Resolve asset
-    if (!empty($in['asset_id'])) {
-        $stmt = $pdo->prepare("SELECT * FROM `DARS DB`.`Asset` WHERE `idAsset` = ?");
-        $stmt->execute([(int)$in['asset_id']]);
-    } else {
-        $stmt = $pdo->prepare("SELECT * FROM `DARS DB`.`Asset` WHERE `Asset_Identifier` = ?");
-        $stmt->execute([$in['asset_identifier']]);
-    }
-    $asset = $stmt->fetch();
-    if (!$asset) json_fail('Asset not found.', 404);
-
-    // Find latest "open" log (TimeOut sentinel 00:00:00 = still inside)
     $stmt = $pdo->prepare(
-        "SELECT `LogID` FROM `DARS DB`.`Asset_Control`
-         WHERE `Asset` = ? AND `TimeOut` = '00:00:00'
+        "SELECT `idAsset` FROM `DARS_DB`.`Asset` WHERE `Asset_Identifier` = ?"
+    );
+    $stmt->execute([$identifier]);
+    $assetId = $stmt->fetchColumn();
+
+    if (!$assetId) {
+        $pdo->rollBack();
+        json_fail('Asset not found.', 404, ['asset_identifier' => $identifier]);
+    }
+
+    $stmt = $pdo->prepare(
+        "SELECT `LogID` FROM `DARS_DB`.`Asset_Control`
+         WHERE `Asset` = ? AND `ExitTime` IS NULL
          ORDER BY `LogID` DESC LIMIT 1"
     );
-    $stmt->execute([$asset['idAsset']]);
+    $stmt->execute([$assetId]);
     $logId = $stmt->fetchColumn();
-    if (!$logId) json_fail('Asset is not currently checked in.', 409);
 
-    // Close the log row
-    $stmt = $pdo->prepare(
-        "UPDATE `DARS DB`.`Asset_Control`
-         SET `TimeOut` = CURTIME(), `Security` = ?
-         WHERE `LogID` = ?"
-    );
-    $stmt->execute([current_security_id(), $logId]);
+    if (!$logId) {
+        $pdo->rollBack();
+        json_fail('Asset is not currently checked in.', 409, ['asset_id' => (int)$assetId]);
+    }
+
+    $pdo->prepare(
+        "UPDATE `DARS_DB`.`Asset_Control` SET `ExitTime` = CURTIME() WHERE `LogID` = ?"
+    )->execute([$logId]);
 
     $pdo->commit();
 
     json_ok([
-        'message'    => 'Asset checked out.',
-        'asset_id'   => (int)$asset['idAsset'],
-        'log_id'     => (int)$logId,
-        'logged_by'  => current_security_id(),
+        'message'          => 'Asset checked out successfully.',
+        'asset_id'         => (int)$assetId,
+        'asset_identifier' => $identifier,
+        'log_id'           => (int)$logId,
     ]);
 
 } catch (PDOException $e) {

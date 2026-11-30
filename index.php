@@ -8,15 +8,15 @@ if (!is_logged_in()) {
 }
 
 $totalAssets = (int)$pdo->query(
-    "SELECT COUNT(*) FROM `DARS DB`.`Asset`"
+    "SELECT COUNT(*) FROM `DARS_DB`.`Asset`"
 )->fetchColumn();
 
 $inside = (int)$pdo->query(
-    "SELECT COUNT(*) FROM `DARS DB`.`Asset_Control` WHERE `TimeOut` = '00:00:00'"
+    "SELECT COUNT(*) FROM `DARS_DB`.`Asset_Control` WHERE `ExitTime` = '00:00:00'"
 )->fetchColumn();
 
 $totalLogs = (int)$pdo->query(
-    "SELECT COUNT(*) FROM `DARS DB`.`Asset_Control`"
+    "SELECT COUNT(*) FROM `DARS_DB`.`Asset_Control`"
 )->fetchColumn();
 ?>
 <!DOCTYPE html>
