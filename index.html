@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Asset Register System</title>
+  <!-- Live QR Scanner Library -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background-color: #f1f5f9;
+      color: #0f172a;
+      padding: 16px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .phone-container {
+      width: 100%;
+      max-width: 440px;
+      background: #ffffff;
+      border-radius: 16px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+      overflow: hidden;
+    }
+
+    header {
+      background: #1e293b;
+      color: #ffffff;
+      padding: 20px;
+      text-align: center;
+    }
+
+    .logo {
+      width: 76px;
+      height: 76px;
+      object-fit: contain;
+      border-radius: 12px;
+      background: #ffffff;
+      padding: 8px;
+      margin: 0 auto 12px auto;
+      display: block;
+    }
+
+    header h1 {
+      font-size: 1.25rem;
+      margin-bottom: 4px;
+    }
+
+    header p {
+      font-size: 0.85rem;
+      color: #cbd5e1;
+    }
+
+    .content {
+      padding: 20px;
+    }
+
+    /* Direction Toggle Buttons */
+    .direction-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .dir-btn {
+      padding: 14px 10px;
+      font-size: 1rem;
+      font-weight: 700;
+      border: 2px solid #cbd5e1;
+      border-radius: 12px;
+      background: #f8fafc;
+      color: #334155;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .dir-btn.active-in {
+      background: #dcfce7;
+      border-color: #16a34a;
+      color: #15803d;
+    }
+
+    .dir-btn.active-out {
+      background: #fee2e2;
+      border-color: #dc2626;
+      color: #b91c1c;
+    }
+
+    /* Live QR Scan Button */
+    .qr-btn {
+      width: 100%;
+      padding: 12px;
+      margin-bottom: 14px;
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 2px dashed #93c5fd;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .qr-btn:active {
+      background: #dbeafe;
+    }
+
+    /* Live Camera Box */
+    #qrScannerBox {
+      display: none;
+      margin-bottom: 18px;
+      border: 2px solid #93c5fd;
+      border-radius: 12px;
+      background: #f8fafc;
+      padding: 10px;
+    }
+
+    #qr-reader {
+      width: 100%;
+    }
+
+    .scanner-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .demo-fill-btn, .close-qr-btn {
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .demo-fill-btn {
+      background: #dbeafe;
+      color: #1e40af;
+    }
+
+    .close-qr-btn {
+      background: #e2e8f0;
+      color: #334155;
+    }
+
+    /* Form Fields */
+    .field {
+      margin-bottom: 15px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #334155;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 13px;
+      font-size: 1rem;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      background: #ffffff;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: #2563eb;
+    }
+
+    .submit-btn {
+      width: 100%;
+      padding: 15px;
+      margin-top: 6px;
+      background: #2563eb;
+      color: #ffffff;
+      border: none;
+      border-radius: 12px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .submit-btn:active {
+      background: #1d4ed8;
+    }
+
+    /* Status & Confirmation Banner */
+    .banner {
+      display: none;
+      padding: 14px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      font-size: 0.92rem;
+      line-height: 1.4;
+    }
+
+    .banner.success {
+      display: block;
+      background: #dcfce7;
+      color: #166534;
+      border: 1px solid #86efac;
+    }
+
+    .banner.error {
+      display: block;
+      background: #fee2e2;
+      color: #991b1b;
+      border: 1px solid #fca5a5;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="phone-container">
+    <header>
+      <img src="logo.png" alt="Building Asset Register Logo" class="logo" />
+      <h1>Digital Asset Register System</h1>
+      <p>Fast Mobile Check-In & Check-Out</p>
+    </header>
+
+    <div class="content">
+      <!-- Confirmation or Error Message -->
+      <div id="statusBanner" class="banner"></div>
+
+      <!-- Step 1: Choose Direction -->
+      <div class="direction-group">
+        <button type="button" id="btnIn" class="dir-btn active-in" onclick="setDirection('IN')">
+          Entering (IN)
+        </button>
+        <button type="button" id="btnOut" class="dir-btn" onclick="setDirection('OUT')">
+          Leaving (OUT)
+        </button>
+      </div>
+
+      <!-- Live QR Code Scanner Trigger -->
+      <button type="button" class="qr-btn" onclick="openQRScanner()">
+        Scan Asset QR Code
+      </button>
+
+      <!-- Live Camera Viewfinder -->
+      <div id="qrScannerBox">
+        <div id="qr-reader"></div>
+        <div class="scanner-actions">
+          <button type="button" class="demo-fill-btn" onclick="simulateQRScan()">Demo Auto-Fill</button>
+          <button type="button" class="close-qr-btn" onclick="closeQRScanner()">Close Camera</button>
+        </div>
+      </div>
+
+      <!-- Asset Registration Form -->
+      <!-- Note for Group B (Backend): When ready, add action="save_asset.php" method="POST" -->
+      <form id="assetForm" action="save_asset.php" method="POST" onsubmit="handleSubmit(event)">
+        <input type="hidden" id="direction" name="direction" value="IN" />
+
+        <div class="field">
+          <label for="assetCategory">Asset Type *</label>
+          <select id="assetCategory" name="asset_category" required>
+            <option value="">-- Select Asset Type --</option>
+            <option value="Laptop">Laptop</option>
+            <option value="Monitor / Display">Monitor / Display</option>
+            <option value="Camera / Audio Gear">Camera / Audio Gear</option>
+            <option value="Network / IT Tool">Network / IT Tool</option>
+            <option value="Other Equipment">Other Equipment</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="assetName">Asset Name / Model *</label>
+          <input type="text" id="assetName" name="asset_name" placeholder="e.g., Dell Latitude 5540" required />
+        </div>
+
+        <div class="field">
+          <label for="serialNumber">Serial Number / Asset Tag *</label>
+          <input type="text" id="serialNumber" name="serial_number" placeholder="e.g., AST-2026-084" required />
+        </div>
+
+        <div class="field">
+          <label for="Name">Fullname*</label>
+          <input type="text" id="carrierName" name="carrier_name" value="Rampa Eric Macheru" placeholder="e.g., Rampa Eric Macheru" required />
+        </div>
+
+        
+        <button type="submit" class="submit-btn">Record Asset Movement</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    let qrScanner = null;
+
+    function setDirection(dir) {
+      document.getElementById("direction").value = dir;
+      const btnIn = document.getElementById("btnIn");
+      const btnOut = document.getElementById("btnOut");
+
+      if (dir === "IN") {
+        btnIn.className = "dir-btn active-in";
+        btnOut.className = "dir-btn";
+      } else {
+        btnIn.className = "dir-btn";
+        btnOut.className = "dir-btn active-out";
+      }
+    }
+
+    function openQRScanner() {
+      const box = document.getElementById("qrScannerBox");
+      box.style.display = "block";
+
+      if (!qrScanner) {
+        qrScanner = new Html5QrcodeScanner("qr-reader", { fps: 10, qrbox: 220 }, false);
+      }
+
+      qrScanner.render(
+        function onScanSuccess(decodedText) {
+          document.getElementById("serialNumber").value = decodedText;
+          showBanner(`QR Scanned! Serial / Tag filled: ${decodedText}`, "success");
+          closeQRScanner();
+        },
+        function onScanError() {
+          // Keeps scanning quietly until a QR code is detected
+        }
+      );
+    }
+
+    function closeQRScanner() {
+      const box = document.getElementById("qrScannerBox");
+      box.style.display = "none";
+      if (qrScanner) {
+        qrScanner.clear().catch(() => {});
+      }
+    }
+
+    function simulateQRScan() {
+      document.getElementById("assetCategory").value = "Laptop";
+      document.getElementById("assetName").value = "MacBook Pro 14-inch";
+      document.getElementById("serialNumber").value = "QR-9941-MBP";
+      document.getElementById("carrierName").value = "Rampa Eric Macheru";
+      showBanner("QR Code scanned! Asset details filled automatically.", "success");
+      closeQRScanner();
+    }
+
+    async function handleSubmit(event) {
+  event.preventDefault();
+
+  const form = document.getElementById("assetForm");
+  const direction = document.getElementById("direction").value;
+  const assetName = document.getElementById("assetName").value.trim();
+  const serialNumber = document.getElementById("serialNumber").value.trim();
+  const carrierName = document.getElementById("carrierName").value.trim();
+
+  if (!assetName || !serialNumber || !carrierName) {
+    showBanner("Please complete all required fields marked with *.", "error");
+    return;
+  }
+
+  try {
+    const formData = new FormData(form);
+    const response = await fetch("save_asset.php", {
+      method: "POST",
+      body: formData
+    });
+    const message = await response.text();
+
+    if (response.ok) {
+      showBanner(message, "success");
+      form.reset();
+      document.getElementById("carrierName").value = "Rampa Eric Macheru";
+      setDirection(direction);
+    } else {
+      showBanner(message, "error");
+    }
+  } catch (err) {
+    showBanner("Could not reach server. Check that Apache is running.", "error");
+  }
+}
+    
+
+    function showBanner(message, type) {
+  const banner = document.getElementById("statusBanner");
+  if (!message) {
+    banner.textContent = "";
+    banner.className = "banner";
+    banner.style.display = "none";
+    return;
+  }
+  banner.textContent = message;
+  banner.className = `banner ${type}`;
+  banner.style.display = "block";
+}
+  </script>
+
+</body>
+</html>
