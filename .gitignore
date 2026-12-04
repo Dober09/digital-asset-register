@@ -1,0 +1,19 @@
+# Environment files (NEVER commit)
+.env
+.env.local
+.env.*.local
+
+# But DO commit the example template
+!.env.example
+
+# Composer dependencies
+/vendor/
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log   

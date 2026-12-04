@@ -1,13 +1,29 @@
 <?php
 // config/db.php
-$DB_HOST = '127.0.0.1';        // 127.0.0.1 forces TCP; 'localhost' may use a socket
-$DB_NAME = 'DARS_DB';
-$DB_USER = 'root';
-$DB_PASS = '';
+$autoload = __DIR__ . '/../vendor/autoload.php';
+if (!is_file($autoload)) {
+    http_response_code(500);
+    header('Content-Type: application/json');
+    echo json_encode([
+        'ok'    => false,
+        'error' => 'Composer autoloader not found at ' . $autoload . '. Run: composer install',
+    ]);
+    exit;
+}
+require $autoload;
+
+$dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/..');
+$dotenv->load();
+
+$DB_HOST = $_ENV['DB_HOST'];        
+$DB_NAME = $_ENV['DB_NAME'];
+$DB_USER = $_ENV['DB_USER'];
+$DB_PASS = $_ENV['DB_PASS'];
+$DB_PORT = $_ENV['DB_PORT'];
 
 try {
     $pdo = new PDO(
-        "mysql:host=$DB_HOST;dbname=$DB_NAME;charset=utf8mb4",
+        "mysql:host=$DB_HOST;port=$DB_PORT;dbname=$DB_NAME;charset=utf8mb4",
         $DB_USER,
         $DB_PASS,
         [
@@ -15,7 +31,8 @@ try {
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES   => false,
         ]
-    );
+        );
+        echo "conneted";
 } catch (PDOException $e) {
     http_response_code(500);
     header('Content-Type: application/json');
