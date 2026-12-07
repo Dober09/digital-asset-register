@@ -44,11 +44,11 @@ function find_or_create_owner(PDO $pdo, array $u): string {
 
 /** Make sure the fake session's SEC001 row really exists (all NOT NULL columns). */
 function ensure_placeholder_security(PDO $pdo): void {
-    $stmt = $pdo->prepare("SELECT `ID_num` FROM `DARS_DB`.`Security` WHERE `ID_num` = ?");
+    $stmt = $pdo->prepare("SELECT `ID_num` FROM `DARS_DB`.`Asset_Security` WHERE `ID_num` = ?");
     $stmt->execute(['SEC001']);
     if (!$stmt->fetchColumn()) {
         $pdo->prepare(
-            "INSERT INTO `DARS_DB`.`Security`
+            "INSERT INTO `DARS_DB`.`Asset_Security`
              (`ID_num`,`Name`,`Surname`,`Passcode_hashed`,`Email`,`Phone`)
              VALUES (?,?,?,?,?,?)"
         )->execute([

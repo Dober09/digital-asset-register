@@ -2,9 +2,11 @@
 .env
 .env.local
 .env.*.local
+/test/.venv
 
 # But DO commit the example template
 !.env.example
+
 
 # Composer dependencies
 /vendor/

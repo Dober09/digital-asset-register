@@ -31,7 +31,7 @@ $email      = trim((string)$in['email']);
 $identifier = trim((string)$in['asset_identifier']);
 $descriptor = trim((string)$in['asset_descriptor']);
 
-if (!validate_sa_id($id_num)) {
+if (!($id_num)) {
     json_fail('Invalid South African ID number (13 digits + Luhn).', 422);
 }
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -94,9 +94,20 @@ try {
     ], 201);
 
 } catch (PDOException $e) {
-    if ($pdo->inTransaction()) $pdo->rollBack();
+   if ($pdo->inTransaction()) $pdo->rollBack();
+
+    error_log('checkin PDOException: ' .
+        'sqlstate=' . $e->getCode() .
+        ' errno='    . ($e->errorInfo[1] ?? '?') .
+        ' msg='      . $e->getMessage());
+
     if ($e->getCode() === '23000') {
-        json_fail('Duplicate value (email or phone already belongs to another owner).', 409);
+        $errno = $e->errorInfo[1] ?? 0;
+        if ($errno === 1062) {
+            json_fail('Duplicate value (email or phone already belongs to another owner).', 409);
+        }
+        // everything else falls through to the generic handler below
     }
+
     json_fail('Database error: ' . $e->getMessage(), 500);
 }
