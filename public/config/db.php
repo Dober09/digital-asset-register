@@ -1,6 +1,6 @@
 <?php
 // config/db.php
-$autoload = __DIR__ . '/../vendor/autoload.php';
+$autoload = __DIR__ . '/../../vendor/autoload.php';
 if (!is_file($autoload)) {
     http_response_code(500);
     header('Content-Type: application/json');
@@ -12,7 +12,7 @@ if (!is_file($autoload)) {
 }
 require $autoload;
 
-$dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/..');
+$dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/../..');
 $dotenv->load();
 
 $DB_HOST = $_ENV['DB_HOST'];        
