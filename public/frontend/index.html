@@ -40,8 +40,6 @@
         <div class="field"><label for="firstName">Name *</label><input type="text" id="firstName" name="name" placeholder="Enter your first name" required></div>
         <div class="field"><label for="surname">Surname *</label><input type="text" id="surname" name="surname" placeholder="Enter your surname" required></div>
         <div class="field"><label for="email">Email *</label><input type="email" id="email" name="email" placeholder="example@email.com" required></div>
-        <div class="field"><label for="personNumber">Employee / visitor number</label><input id="personNumber" name="personNumber" placeholder="e.g. EMP001"></div>
-        <div class="field"><label for="department">Department / company</label><input id="department" name="department" placeholder="e.g. Information Technology"></div>
         <div class="field"><label for="phone">Contact number</label><input id="phone" name="phone" type="tel" placeholder="e.g. 071 234 5678"></div>
       </div>
       <div class="section-title device-title"><h3>Devices you're carrying</h3><p>Keep your original asset fields. Add another device if needed.</p></div>
@@ -100,7 +98,7 @@
 <div class="toast" id="toast"></div>
 </div>
 
- <script src="./script/api_script.js"></script>
+ <script nonce="<?= $nonce ?>" src="./script/api_script.js"></script>
 
 </body>
 </html>
