@@ -1,37 +1,49 @@
 <?php
-// includes/auth.php
-// PROTOTYPE ONLY: fake session so APIs/UI work without a login system.
+declare(strict_types=1);
+
+require_once __DIR__ . '/response.php';
 
 if (session_status() === PHP_SESSION_NONE) {
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
     session_start();
 }
 
-// Auto-populate a prototype session so the UI has a "logged in" user.
-if (!isset($_SESSION['security_id'])) {
-    $_SESSION['security_id'] = 'SEC001';
-    $_SESSION['name']        = 'Test Officer';
-    $_SESSION['surname']     = 'Officer';
-    $_SESSION['role']        = 'security';   // 'security' | 'admin'
+function current_user(): ?array { return $_SESSION['user'] ?? null; }
+
+function current_user_id(): ?int {
+    return isset($_SESSION['user']['id']) ? (int)$_SESSION['user']['id'] : null;
 }
 
-function current_security_id(): string {
-    return $_SESSION['security_id'] ?? 'SEC001';
+function current_role(): ?string { return $_SESSION['user']['role'] ?? null; }
+
+function is_logged_in(): bool { return current_user() !== null; }
+
+function require_login(): void {
+    if (!is_logged_in()) json_fail('Authentication required.', 401);
 }
 
-function current_user_id(): string {
-    // Placeholder valid 13-digit SA ID (8001015009087 passes Luhn).
-    return '8001015009087';
+/** Accepts a role string OR an array of allowed roles. */
+function require_role(string|array $roles): void {
+    require_login();
+    $allowed = is_array($roles) ? $roles : [$roles];
+    if (!in_array(current_role(), $allowed, true)) {
+        json_fail('Forbidden: role not allowed.', 403, ['required' => $allowed, 'actual' => current_role()]);
+    }
 }
 
-function is_logged_in(): bool {
-    return isset($_SESSION['security_id']);
-}
-
-function redirect(string $to): void {
-    header("Location: $to");
-    exit;
-}
-
-function e($s): string {
-    return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+function login_user(array $row): void {
+    session_regenerate_id(true);
+    $_SESSION['user'] = [
+        'id'      => (int)$row['id'],
+        'name'    => $row['name'],
+        'surname' => $row['surname'],
+        'email'   => $row['email'],
+        'role'    => $row['role'],
+    ];
 }

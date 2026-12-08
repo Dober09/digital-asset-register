@@ -8,20 +8,20 @@ SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0;
 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
 
 -- -----------------------------------------------------
--- Schema asset_control
+-- Schema DARS_DB
 -- -----------------------------------------------------
 
 -- -----------------------------------------------------
--- Schema asset_control
+-- Schema DARS_DB
 -- -----------------------------------------------------
-CREATE SCHEMA IF NOT EXISTS `asset_control` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci ;
-USE `asset_control` ;
+CREATE SCHEMA IF NOT EXISTS `DARS_DB` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci ;
+USE `DARS_DB` ;
 
 -- -----------------------------------------------------
--- Table `asset_control`.`users`
+-- Table `DARS_DB`.`users`
 -- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `asset_control`.`users` (
-  `id` BIGINT UNSIGNED NULL DEFAULT NULL AUTO_INCREMENT,
+CREATE TABLE IF NOT EXISTS `DARS_DB`.`users` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `name` VARCHAR(100) NOT NULL,
   `surname` VARCHAR(100) NOT NULL,
   `email` VARCHAR(255) NOT NULL,
@@ -39,8 +39,8 @@ ENGINE = InnoDB;
 -- -----------------------------------------------------
 -- Table `asset_control`.`asset_registrations`
 -- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `asset_control`.`asset_registrations` (
-  `id` BIGINT UNSIGNED NULL DEFAULT NULL AUTO_INCREMENT,
+CREATE TABLE IF NOT EXISTS `DARS_DB`.`asset_registrations` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `user_id` BIGINT UNSIGNED NOT NULL,
   `qr_code` CHAR(36) NOT NULL,
   `status` ENUM('in', 'out', 'pending') NOT NULL DEFAULT 'pending',
@@ -53,15 +53,15 @@ CREATE TABLE IF NOT EXISTS `asset_control`.`asset_registrations` (
   INDEX `fk_reg_user` (`user_id` ASC) VISIBLE,
   CONSTRAINT `fk_reg_user`
     FOREIGN KEY (`user_id`)
-    REFERENCES `asset_control`.`users` (`id`))
+    REFERENCES `DARS_DB`.`users` (`id`))
 ENGINE = InnoDB;
 
 
 -- -----------------------------------------------------
--- Table `asset_control`.`assets`
+-- Table `DARS_DB`.`assets`
 -- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `asset_control`.`assets` (
-  `id` BIGINT UNSIGNED NULL DEFAULT NULL AUTO_INCREMENT,
+CREATE TABLE IF NOT EXISTS `DARS_DB`.`assets` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `registration_id` BIGINT UNSIGNED NOT NULL,
   `name` VARCHAR(150) NOT NULL,
   `serial_number` VARCHAR(100) NOT NULL,
@@ -72,16 +72,16 @@ CREATE TABLE IF NOT EXISTS `asset_control`.`assets` (
   INDEX `fk_asset_reg` (`registration_id` ASC) VISIBLE,
   CONSTRAINT `fk_asset_reg`
     FOREIGN KEY (`registration_id`)
-    REFERENCES `asset_control`.`asset_registrations` (`id`)
+    REFERENCES `DARS_DB`.`asset_registrations` (`id`)
     ON DELETE CASCADE)
 ENGINE = InnoDB;
 
 
 -- -----------------------------------------------------
--- Table `asset_control`.`asset_movements`
+-- Table `DARS_DB`.`asset_movements`
 -- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `asset_control`.`asset_movements` (
-  `id` BIGINT UNSIGNED NULL DEFAULT NULL AUTO_INCREMENT,
+CREATE TABLE IF NOT EXISTS `DARS_DB`.`asset_movements` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `registration_id` BIGINT UNSIGNED NOT NULL,
   `scanned_by` BIGINT UNSIGNED NOT NULL,
   `direction` ENUM('in', 'out') NOT NULL,
@@ -95,46 +95,45 @@ CREATE TABLE IF NOT EXISTS `asset_control`.`asset_movements` (
   INDEX `fk_mov_user` (`scanned_by` ASC) VISIBLE,
   CONSTRAINT `fk_mov_reg`
     FOREIGN KEY (`registration_id`)
-    REFERENCES `asset_control`.`asset_registrations` (`id`)
+    REFERENCES `DARS_DB`.`asset_registrations` (`id`)
     ON DELETE RESTRICT
     ON UPDATE RESTRICT,
   CONSTRAINT `fk_mov_user`
     FOREIGN KEY (`scanned_by`)
-    REFERENCES `asset_control`.`users` (`id`))
+    REFERENCES `DARS_DB`.`users` (`id`))
 ENGINE = InnoDB;
 
 
 -- -----------------------------------------------------
--- Table `asset_control`.`movement_items`
+-- Table `DARS_DB`.`movement_items`
 -- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `asset_control`.`movement_items` (
+CREATE TABLE IF NOT EXISTS `DARS_DB`.`movement_items` (
   `movement_id` BIGINT UNSIGNED NOT NULL,
   `asset_id` BIGINT UNSIGNED NOT NULL,
   `verified` TINYINT(1) NOT NULL DEFAULT 1,
   PRIMARY KEY (`movement_id`, `asset_id`),
   INDEX `fk_mi_asset` (`asset_id` ASC) VISIBLE,
-  UNIQUE INDEX `movement_id_UNIQUE` (`movement_id` ASC) VISIBLE,
   CONSTRAINT `fk_mi_mov`
     FOREIGN KEY (`movement_id`)
-    REFERENCES `asset_control`.`asset_movements` (`id`)
+    REFERENCES `DARS_DB`.`asset_movements` (`id`)
     ON DELETE CASCADE,
   CONSTRAINT `fk_mi_asset`
     FOREIGN KEY (`asset_id`)
-    REFERENCES `asset_control`.`assets` (`id`))
+    REFERENCES `DARS_DB`.`assets` (`id`))
 ENGINE = InnoDB;
 
-USE `asset_control` ;
+USE `DARS_DB` ;
 
 -- -----------------------------------------------------
--- Placeholder table for view `asset_control`.`v_registration_overview`
+-- Placeholder table for view `DARS_DB`.`v_registration_overview`
 -- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `asset_control`.`v_registration_overview` (`id` INT, `qr_code` INT, `owner` INT, `status` INT, `asset_count` INT, `last_scanned_at` INT);
+CREATE TABLE IF NOT EXISTS `DARS_DB`.`v_registration_overview` (`id` INT, `qr_code` INT, `owner` INT, `status` INT, `asset_count` INT, `last_scanned_at` INT);
 
 -- -----------------------------------------------------
--- View `asset_control`.`v_registration_overview`
+-- View `DARS_DB`.`v_registration_overview`
 -- -----------------------------------------------------
-DROP TABLE IF EXISTS `asset_control`.`v_registration_overview`;
-USE `asset_control`;
+DROP TABLE IF EXISTS `DARS_DB`.`v_registration_overview`;
+USE `DARS_DB`;
 -- Overview: every registration with owner, asset count and last scan
 CREATE  OR REPLACE VIEW v_registration_overview AS
 SELECT r.id,
@@ -145,10 +144,10 @@ SELECT r.id,
        (SELECT MAX(m.scanned_at) FROM asset_movements m WHERE m.registration_id = r.id) AS last_scanned_at
 FROM asset_registrations r
 JOIN users u ON u.id = r.user_id;
-USE `asset_control`;
+USE `DARS_DB`;
 
 DELIMITER $$
-USE `asset_control`$$
+USE `DARS_DB`$$
 -- Only security users may record movements
 CREATE TRIGGER trg_movement_security_only
 BEFORE INSERT ON asset_movements
@@ -159,7 +158,7 @@ BEGIN
     END IF;
 END$$
 
-USE `asset_control`$$
+USE `DARS_DB`$$
 CREATE TRIGGER trg_movement_update_status
 AFTER INSERT ON asset_movements
 FOR EACH ROW
