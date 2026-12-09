@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="./style/index_style.css">n
+<title>DARTS | Digital Asset Register System</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+
+</head>
+<body>
+<div class="app">
+<aside class="sidebar" id="sidebar">
+  <div class="brand"><img src="logo.png" alt="Digital Asset Register logo"><div><strong>DARTS</strong><small>Digital Asset Register</small></div></div>
+  <div class="role-label">USER PORTAL</div>
+  <nav>
+    <button class="nav-link active" data-page="userRegister">＋ <span>Register my devices</span></button>
+    <button class="nav-link" data-page="myPass">▣ <span>My QR pass</span></button>
+  </nav>
+  <div class="role-label">ADMIN / SECURITY</div>
+  <nav>
+    <button class="nav-link" data-page="adminScan">▦ <span>Scan user QR pass</span></button>
+    <button class="nav-link" data-page="adminRecords">▤ <span>Visit records</span></button>
+  </nav>
+  <div class="sidebar-note"><strong>How it works</strong><p>Users register their details and devices. Security scans the QR pass and records each device entering and leaving.</p></div>
+</aside>
+<main class="main">
+<header class="topbar"><button class="menu-btn" id="menuBtn">☰</button><img src="logo.png" alt="Digital Asset Register Logo" class="topbar-logo"><div><span class="eyebrow">DIGITAL ASSET CONTROL</span><h1 id="pageTitle">Register my devices</h1></div><div class="user-chip"><span class="avatar">D</span><span><b>Digital Asset Register</b><small>User and Admin portal</small></span></div></header>
+ 
+<section class="page active" id="userRegister">
+  <div class="hero"><div><span class="eyebrow light">USER PORTAL</span><h2>Register the devices you're bringing</h2><p>Complete your details and register every device before arriving at the building. You will receive a QR pass for security.</p></div><div class="hero-icon">📱</div></div>
+  <div id="statusBanner" class="banner"></div>
+
+  <div class="panel">
+   
+    <form id="visitForm">
+    
+      <div class="section-title device-title"><h3>Devices you're carrying</h3><p>Keep your original asset fields. Add another device if needed.</p></div>
+      <div id="deviceList">
+        <div class="device-entry">
+          <div class="device-heading"><b>Device 1</b><button type="button" class="button button-danger remove-device" disabled>Remove</button></div>
+          <div class="form-grid">971015
+            <div class="field"><label>Asset Type *</label><select name="asset_category" required><option value="">-- Select Asset Type --</option><option>Laptop</option><option>Monitor / Display</option><option>Camera / Audio Gear</option><option>Network / IT Tool</option><option>Mobile phone</option><option>Tablet</option><option>Printer</option><option>Other Equipment</option></select></div>
+            <div class="field"><label>Asset Name / Model *</label><input name="asset_name" required placeholder="e.g. Dell Latitude 5540"></div>
+            <div class="field"><label for="assetIdentifier">Asset Identifier/Serial Number *</label><input type="text" id="assetIdentifier" name="asset_identifier" placeholder="e.g. AST-2026-084"></div>
+            <div class="field"><label for="assetDescriptor">Asset Description *</label><input type="text" id="assetDescriptor" name="asset_descriptor" placeholder="e.g. Silver laptop with black bag" required></div>
+          </div>
+        </div>
+      </div>
+      <div class="add-row"><button type="button" class="button button-outline" id="addDevice">＋ Add another device</button></div>
+      <div class="form-actions"><button class="button button-primary" type="submit">Register devices & generate QR pass</button></div>
+    </form>
+  </div>
+</section>
+ 
+<section class="page" id="myPass">
+  <div class="intro"><h2>My QR pass</h2><p>Show this QR code to security when you arrive at the building.</p></div>
+  <div class="pass-layout">
+    <div class="panel"><div class="pass-top"><span class="pass-icon">✓</span><div><h3>Your visit pass</h3><p id="passStatus">No pass created yet</p></div></div><div id="userQr" class="qr-box"><div class="qr-placeholder">▣</div><p>Your QR code will appear here after registration.</p></div><div class="pass-id" id="passIdDisplay">PASS ID: —</div><button class="button button-primary full-button" id="printPass" disabled>Print / save QR pass</button></div>
+    <div class="panel"><h3>Devices on this pass</h3><p class="muted">Check that all your registered devices are listed.</p><div id="myDeviceSummary" class="device-summary empty-state">Register your devices first to see them here.</div></div>
+  </div>
+  <div class="notice"><b>Important:</b> The QR pass identifies your registered visit. Security must still check that the physical devices match the details shown on screen.</div>
+</section>
+ 
+<section class="page" id="adminScan">
+  <div class="hero"><div><span class="eyebrow light">ADMIN / SECURITY PORTAL</span><h2>Scan a user's QR pass</h2><p>Scan the QR code displayed by the user to retrieve their personal and registered asset details.</p></div><div class="hero-icon">🛡️</div></div>
+  <div class="scan-layout">
+    <div class="panel scan-panel"><h3>QR code scanner</h3><div id="reader"></div><div class="scan-actions">
+      <button class="button button-primary" id="startScan">Start camera</button>
+      <button class="button button-outline" id="stopScan">Stop camera</button></div>
+      <p class="hint">Allow camera access. Camera scanning normally requires HTTPS or localhost.</p>
+      <div class="manual-entry"><label for="manualPassId">Or enter pass ID manually</label><input id="manualPassId" placeholder="e.g. PASS-123456">
+       <div class="scan-actions" style="margin-top:9px">
+        <button class="button button-primary" id="signInBtn">Sign in</button>
+        <button class="button button-danger" id="signOutBtn">Sign out</button></div>
+      </div>
+      </div>
+    <div class="panel"><div class="section-title"><h3>User and device details</h3><p>Confirm the person and physically inspect each device.</p>
+    </div>
+    <div id="adminPassDetails" class="empty-state">No pass loaded. Scan a user's QR code or enter the pass ID.</div>
+  </div>
+  </div>
+</section>
+ 
+<section class="page" id="adminRecords">
+  <div class="intro"><h2>Visit and movement records</h2><p>Review registered visits and the entry/exit status of each device.</p></div>
+  <div class="panel"><div class="toolbar"><input id="recordSearch" placeholder="Search by person, pass ID or device..."></div><div class="table-wrap"><table><thead><tr><th>Pass ID</th><th>User</th><th>Devices</th><th>Inside</th><th>Outside</th><th>Registered</th></tr></thead><tbody id="recordsTable"><tr><td colspan="6" class="empty">No visit records yet.</td></tr></tbody></table></div></div>
+</section>
+<footer>Digital Asset Register System · User QR pass and Admin verification · Fast Mobile Check-In &amp; Check-Out</footer>
+</main>
+<div class="toast" id="toast"></div>
+</div>
+
+ <script src="./script/api_script.js"></script>
+
+</body>
+</html>
+ 
