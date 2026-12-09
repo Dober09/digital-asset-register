@@ -1,192 +1,3 @@
-/**const STORAGE_KEY = "darts_visit_records_v1";
-let currentPassId = null;
-let scanner = null;
-const $ = id => document.getElementById(id);
-const getRecords = () => { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch { return []; } };
-const saveRecords = records => localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-function toast(message){const box=$("toast");
-box.textContent=message;box.style.display="block";
-setTimeout(()=>box.style.display="none",3000);}
-
-function page(id) {
-    document.querySelectorAll(".page").forEach(x => x.classList.toggle("active", x.id === id));
-    document.querySelectorAll(".nav-link").forEach(x => x.classList.toggle("active", x.dataset.page === id));
-    const titles = { userRegister: "Register my devices", myPass: "My QR pass", adminScan: "Scan user QR pass", adminRecords: "Visit records" }; 
-    $("pageTitle").textContent = titles[id];
-    $("sidebar").classList.remove("open")
-}
-document.querySelectorAll(".nav-link").forEach(button=>button.addEventListener("click",()=>showPage(button.dataset.page)));
-$("menuBtn").addEventListener("click",()=>$("sidebar").classList.toggle("open"));
- 
-function updateDeviceHeadings(){
-  document.querySelectorAll(".device-entry").forEach((entry,index)=>{
-    entry.querySelector(".device-heading b").textContent=`Device ${index+1}`;
-    entry.querySelector(".remove-device").disabled=document.querySelectorAll(".device-entry").length===1;
-  });
-}
-$("addDevice").onclick = () => {
-    const first = $("deviceList").firstElementChild.cloneNode(true);
-    first.querySelectorAll("input").forEach(x => x.value = "");
-    first.querySelector("select").value = "";
-    $("deviceList").appendChild(first);
-    renumber();
-};
-$("deviceList").addEventListener("click",event=>{
-  if(event.target.classList.contains("remove-device")){
-    event.target.closest(".device-entry").remove();
-    updateDeviceHeadings();
-  }
-});
-function collectDevice(entry){
-  const value=name=>entry.querySelector(`[name="${name}"]`).value.trim();
-  return {asset_category:value("asset_category"),asset_name:value("asset_name"),serial_number:value("serial_number"),asset_identifier:value("asset_identifier"),asset_descriptor:value("asset_descriptor"),description:value("description"),direction:$("direction").value};
-}
-async function postMovement(record,device,direction){
-  const fd=new FormData();
-  fd.append("direction",direction);
-  fd.append("asset_category",device.asset_category);
-  fd.append("id_num",record.id_num);
-  fd.append("name",record.name);
-  fd.append("surname",record.surname);
-  fd.append("email",record.email);
-  fd.append("asset_identifier",device.asset_identifier);
-  fd.append("asset_descriptor",device.asset_descriptor);
-  fd.append("asset_name",device.asset_name);
-  fd.append("serial_number",device.serial_number);
-  fd.append("description",device.description||"");
-  fd.append("pass_id",record.passId);
-  fd.append("full_name",record.fullName);
-  fd.append("person_number",record.personNumber||"");
-  fd.append("department",record.department||"");
-  fd.append("phone",record.phone||"");
-  try{
-    const response=await fetch("save_asset.php",{method:"POST",body:fd});
-    const message=await response.text();
-    return {ok:response.ok,message};
-  }catch(err){
-    return {ok:false,message:"Could not reach server. Check that Apache is running."};
-  }
-}
-function setDirection(dir){
-  $("direction").value=dir;
-  $("btnIn").className=dir==="IN"?"dir-btn active-in":"dir-btn";
-  $("btnOut").className=dir==="OUT"?"dir-btn active-out":"dir-btn";
-}
-function showBanner(message,type){
-  const banner=$("statusBanner");
-  if(!message){banner.textContent="";banner.className="banner";banner.style.display="none";return;}
-  banner.textContent=message;banner.className="banner "+type;banner.style.display="block";
-}
-$("visitForm").addEventListener("submit",async event=>{
-  event.preventDefault();
-  const form=event.currentTarget;
-  form.querySelectorAll('input[type="text"],input[type="email"],input[type="tel"]').forEach(el=>{el.value=el.value.trim();});
-  if(!form.reportValidity()){showBanner("Please complete all required fields marked with * correctly.","error");return;}
-  const submitBtn=form.querySelector('button[type="submit"]');
-  const direction=$("direction").value;
-  const devices=[...document.querySelectorAll(".device-entry")].map(collectDevice);
-  const fullName=$("fullName").value.trim();
-  const passId="PASS-"+Date.now().toString().slice(-8);
-  const record={
-    passId,fullName,id_num:$("idNumber").value.trim(),name:$("firstName").value.trim(),
-    surname:$("surname").value.trim(),email:$("email").value.trim(),
-    personNumber:$("personNumber").value.trim(),department:$("department").value.trim(),
-    phone:$("phone").value.trim(),devices,registered:new Date().toLocaleString()
-  };
-  const oldLabel=submitBtn.textContent;
-  submitBtn.disabled=true;submitBtn.textContent="Saving...";
-  const results=await Promise.all(devices.map(d=>postMovement(record,d,direction)));
-  submitBtn.disabled=false;submitBtn.textContent=oldLabel;
-  const failed=results.find(r=>!r.ok);
-  const records=getRecords();records.push(record);saveRecords(records);
-  currentPassId=passId;renderPass(record);
-  form.reset();
-  document.querySelectorAll(".device-entry:not(:first-child)").forEach(e=>e.remove());
-  updateDeviceHeadings();setDirection(direction);
-  showBanner(failed?failed.message||"Something went wrong while saving.":(results[0].message||"Asset movement recorded."),failed?"error":"success");
-  showPage("myPass");toast(failed?"Pass created on this device, but the server did not save it.":"Registration successful. Your QR pass has been created.");
-});
-function renderPass(record){
-  $("passStatus").textContent=`Registered for ${record.fullName}`;
-  $("passIdDisplay").textContent=`PASS ID: ${record.passId}`;
-  $("userQr").innerHTML="";
-  const qrPayload=JSON.stringify({type:"DARTS_PASS",passId:record.passId});
-  if(window.QRCode){new QRCode($("userQr"),{text:qrPayload,width:190,height:190,correctLevel:QRCode.CorrectLevel.M});}
-  else {$("userQr").textContent="QR library could not load. Check your internet connection.";}
-  $("myDeviceSummary").className="device-summary";
-  $("myDeviceSummary").innerHTML=record.devices.map((d,i)=>`<div class="summary-item"><b>Device ${i+1}: ${escapeHtml(d.asset_name)}</b><br>Type: ${escapeHtml(d.asset_category)}<br>Serial / tag: ${escapeHtml(d.serial_number)}<br>Identifier: ${escapeHtml(d.asset_identifier)}<br>Description: ${escapeHtml(d.asset_descriptor)}</div>`).join("");
-  $("printPass").disabled=false;
-}
-$("printPass").addEventListener("click",()=>window.print());
-function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-function loadPass(raw){
-  let passId=String(raw||"").trim();
-  try{const parsed=JSON.parse(passId);if(parsed.passId)passId=parsed.passId;}catch{}
-  const record=getRecords().find(r=>r.passId.toLowerCase()===passId.toLowerCase());
-  if(!record){$("adminPassDetails").innerHTML='<div class="empty-state">No matching pass found. Check the pass ID or register the user first.</div>';return;}
-  $("adminPassDetails").innerHTML=`<div class="summary-item"><b>${escapeHtml(record.fullName)}</b><br>ID Number: ${escapeHtml(record.id_num)}<br>Email: ${escapeHtml(record.email)}<br>Employee / visitor no.: ${escapeHtml(record.personNumber||"Not provided")}<br>Department: ${escapeHtml(record.department||"Not provided")}<br>Contact: ${escapeHtml(record.phone||"Not provided")}<br><b>${escapeHtml(record.passId)}</b></div>`+
-  record.devices.map((d,i)=>`<div class="admin-device"><b>Device ${i+1}: ${escapeHtml(d.asset_name)}</b><br>Type: ${escapeHtml(d.asset_category)}<br>Serial / tag: ${escapeHtml(d.serial_number)}<br>Identifier: ${escapeHtml(d.asset_identifier)}<br>Description: ${escapeHtml(d.asset_descriptor)}<br>Colour / details: ${escapeHtml(d.description||"Not provided")}<br>Current status: <span class="status ${d.direction==="IN"?"in":"out"}">${d.direction==="IN"?"INSIDE":"OUTSIDE"}</span><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="button button-primary" onclick="setDeviceDirection('${record.passId}',${i},'IN')">Record IN</button><button class="button button-outline" onclick="setDeviceDirection('${record.passId}',${i},'OUT')">Record OUT</button></div></div>`).join("");
-  $("manualPassId").value=record.passId;
-}
-window.setDeviceDirection=async(passId,index,direction)=>{
-  const records=getRecords();const record=records.find(r=>r.passId===passId);if(!record)return;
-  record.devices[index].direction=direction;record.devices[index].lastMovement=new Date().toLocaleString();saveRecords(records);loadPass(passId);renderRecords();
-  const result=await postMovement(record,record.devices[index],direction);
-  toast(result.ok?`Device movement recorded: ${direction}`:`Recorded on this device (${direction}), but the server did not save it.`);
-};
-$("findPass").addEventListener("click",()=>loadPass($("manualPassId").value));
-$("manualPassId").addEventListener("keydown",event=>{if(event.key==="Enter")loadPass(event.target.value);});
-$("startScan").addEventListener("click",async()=>{
-  if(!window.Html5QrcodeScanner){toast("QR scanner library could not load.");return;}
-  if(scanner){try{await scanner.clear();}catch{}}
-  scanner=new Html5Qrcode("reader");
-  try{
-    await scanner.start({facingMode:"environment"},{fps:10,qrbox:{width:220,height:220}},
-      async decodedText=>{await scanner.stop();loadPass(decodedText);toast("QR pass scanned.");},
-      ()=>{});
-  }catch(error){toast("Could not start camera. Allow camera access and use localhost or HTTPS.");}
-});
-$("stopScan").addEventListener("click",async()=>{if(scanner){try{await scanner.stop();toast("Camera stopped.");}catch{}}});
-let qrScanner=null;
-function targetDevice(){
-  const entries=[...document.querySelectorAll(".device-entry")];
-  return entries.find(e=>!e.querySelector('[name="asset_identifier"]').value.trim())||entries[entries.length-1];
-}
-function openQRScanner(){
-  $("qrScannerBox").style.display="block";
-  if(!window.Html5QrcodeScanner){toast("QR scanner library could not load.");return;}
-  if(!qrScanner){qrScanner=new Html5QrcodeScanner("qr-reader",{fps:10,qrbox:220},false);}
-  qrScanner.render(
-    function onScanSuccess(decodedText){
-      targetDevice().querySelector('[name="asset_identifier"]').value=decodedText;
-      showBanner("QR scanned! Asset identifier filled: "+decodedText,"success");
-      closeQRScanner();
-    },
-    function onScanError(){}
-  );
-}
-function closeQRScanner(){
-  $("qrScannerBox").style.display="none";
-  if(qrScanner){qrScanner.clear().catch(()=>{});qrScanner=null;}
-}
-function simulateQRScan(){
-  const entry=targetDevice();
-  const set=(name,v)=>{entry.querySelector(`[name="${name}"]`).value=v;};
-  set("asset_category","Laptop");set("asset_name","MacBook Pro 14-inch");set("serial_number","QR-9941-MBP");
-  set("asset_identifier","QR-9941-MBP");set("asset_descriptor","MacBook Pro 14-inch");
-  showBanner("QR Code scanned! Asset details filled automatically.","success");
-  closeQRScanner();
-}
-function renderRecords(){
-  const query=$("recordSearch").value.trim().toLowerCase();
-  const records=getRecords().filter(r=>(r.fullName+" "+r.passId+" "+r.devices.map(d=>d.asset_name+" "+d.serial_number).join(" ")).toLowerCase().includes(query));
-  $("recordsTable").innerHTML=records.length?records.map(r=>{
-    const inside=r.devices.filter(d=>d.direction==="IN").length,outside=r.devices.length-inside;
-    return `<tr><td>${escapeHtml(r.passId)}</td><td>${escapeHtml(r.fullName)}</td><td>${r.devices.length}</td><td><span class="status in">${inside}</span></td><td><span class="status out">${outside}</span></td><td>${escapeHtml(r.registered)}</td></tr>`;
-  }).join(""):'<tr><td colspan="6" class="empty">No matching visit records yet.</td></tr>';
-}
-$("recordSearch").addEventListener("input",renderRecords);**/
-
 const KEY = "darts_visit_passes_v2";
 let visits = [];
 try { visits = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { visits = []; }
@@ -228,7 +39,7 @@ function showBanner(message, type) {
 function page(id) {
     document.querySelectorAll(".page").forEach(x => x.classList.toggle("active", x.id === id));
     document.querySelectorAll(".nav-link").forEach(x => x.classList.toggle("active", x.dataset.page === id));
-    const titles = { userRegister: "Register my devices", myPass: "My QR pass", adminScan: "Scan user QR pass", adminRecords: "Visit records" };
+    const titles = { registerPage: "Register new user", userRegister: "Register my devices", myPass: "My QR pass", adminScan: "Scan user QR pass", adminRecords: "Visit records" };
     if ($("pageTitle")) $("pageTitle").textContent = titles[id] || "Digital Asset Register";
     $("sidebar")?.classList.remove("open");
     if (id === "adminRecords") renderRecords();
@@ -426,3 +237,123 @@ function simulateQRScan() {
     showBanner("QR Code scanned! Asset details filled automatically.", "success");
     closeQRScanner();
 }
+
+/* ---------- Register New User & Session ---------- */
+const USERS_KEY = "darts_users_v1";
+const SESSION_KEY = "darts_current_user_v1";
+
+function getUsers() {
+    try { return JSON.parse(localStorage.getItem(USERS_KEY) || "[]"); } catch (e) { return []; }
+}
+function saveUsers(list) {
+    localStorage.setItem(USERS_KEY, JSON.stringify(list));
+}
+function getCurrentUser() {
+    try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch (e) { return null; }
+}
+function setCurrentUser(user) {
+    if (user) localStorage.setItem(SESSION_KEY, JSON.stringify(user));
+    else localStorage.removeItem(SESSION_KEY);
+    renderCurrentUserUI();
+}
+function applyUserToVisitForm(user) {
+    if (!user || !form) return;
+    const map = {
+        firstName: user.firstName,
+        surname: user.surname,
+        email: user.email,
+        phone: user.phone,
+        department: user.department,
+        personNumber: user.personNumber,
+        idNumber: user.idNumber
+    };
+    Object.entries(map).forEach(([id, val]) => {
+        const el = $(id);
+        if (el && val && !el.value.trim()) el.value = val;
+    });
+}
+function renderCurrentUserUI() {
+    const u = getCurrentUser();
+    const badge = $("currentUserBadge");
+    const logoutBtn = $("logoutUserBtn");
+    if (badge) {
+        badge.textContent = u ? `Signed in: ${esc(u.firstName)} ${esc(u.surname)} (${esc(u.email)})` : "Guest mode";
+    }
+    if (logoutBtn) {
+        logoutBtn.style.display = u ? "inline-flex" : "none";
+    }
+}
+
+const regForm = $("registerUserForm");
+if (regForm) {
+    regForm.noValidate = true;
+    regForm.addEventListener("submit", e => {
+        e.preventDefault();
+        regForm.querySelectorAll("input").forEach(x => { if (x.type !== "hidden") x.value = x.value.trim(); });
+
+        const firstName = gv("regFirstName");
+        const surname = gv("regSurname");
+        const email = gv("regEmail").toLowerCase();
+        const phone = gv("regPhone");
+        const department = gv("regDepartment");
+        const personNumber = gv("regPersonNumber");
+        const idNumber = gv("regIdNumber");
+        const password = $("regPassword")?.value || "";
+        const confirmPassword = $("regConfirmPassword")?.value || "";
+
+        if (!firstName || !surname || !email) {
+            showBanner("Please enter first name, surname, and email.", "error");
+            toast("First name, surname, and email are required.");
+            return;
+        }
+        if (password.length < 6) {
+            showBanner("Password must be at least 6 characters.", "error");
+            toast("Password must be at least 6 characters.");
+            return;
+        }
+        if (password !== confirmPassword) {
+            showBanner("Passwords do not match.", "error");
+            toast("Passwords do not match.");
+            return;
+        }
+
+        const users = getUsers();
+        if (users.some(u => u.email.toLowerCase() === email)) {
+            showBanner("An account with this email is already registered.", "error");
+            toast("Email already registered.");
+            return;
+        }
+
+        const newUser = {
+            id: "USR-" + Math.random().toString(36).slice(2, 7).toUpperCase(),
+            firstName,
+            surname,
+            email,
+            phone,
+            department,
+            personNumber,
+            idNumber,
+            password,
+            createdAt: new Date().toISOString()
+        };
+
+        users.push(newUser);
+        saveUsers(users);
+        setCurrentUser(newUser);
+        applyUserToVisitForm(newUser);
+        regForm.reset();
+        showBanner(`Account created for ${newUser.firstName} ${newUser.surname}.`, "success");
+        toast("New user registered.");
+        if ($("userRegister")) page("userRegister");
+    });
+}
+
+if ($("logoutUserBtn")) {
+    $("logoutUserBtn").onclick = () => {
+        setCurrentUser(null);
+        toast("Signed out.");
+    };
+}
+
+renderCurrentUserUI();
+applyUserToVisitForm(getCurrentUser());

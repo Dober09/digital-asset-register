@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="./style/index_style.css">n
-<title>DARTS | Digital Asset Register System</title>
+<title>DARS | Digital Asset Register System</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 
@@ -12,7 +12,7 @@
 <body>
 <div class="app">
 <aside class="sidebar" id="sidebar">
-  <div class="brand"><img src="logo.png" alt="Digital Asset Register logo"><div><strong>DARTS</strong><small>Digital Asset Register</small></div></div>
+  <div class="brand"><img src="logo.png" alt="Digital Asset Register logo"><div><strong>DARS</strong><small>Digital Asset Register</small></div></div>
   <div class="role-label">USER PORTAL</div>
   <nav>
     <button class="nav-link active" data-page="userRegister">＋ <span>Register my devices</span></button>
@@ -29,24 +29,18 @@
 <header class="topbar"><button class="menu-btn" id="menuBtn">☰</button><img src="logo.png" alt="Digital Asset Register Logo" class="topbar-logo"><div><span class="eyebrow">DIGITAL ASSET CONTROL</span><h1 id="pageTitle">Register my devices</h1></div><div class="user-chip"><span class="avatar">D</span><span><b>Digital Asset Register</b><small>User and Admin portal</small></span></div></header>
  
 <section class="page active" id="userRegister">
-  <div class="hero"><div><span class="eyebrow light">USER PORTAL</span><h2>Register the devices you're bringing</h2><p>Complete your details and register every device before arriving at the building. You will receive a QR pass for security.</p></div><div class="hero-icon">📱</div></div>
+  <div class="hero"><div><span class="eyebrow light">USER PORTAL</span><h2>Register the devices you're bringing</h2><p>Complete your details and register every device before arriving at the building. You will receive a QR pass for security.</p></div></div>
   <div id="statusBanner" class="banner"></div>
 
   <div class="panel">
-    <div class="section-title"><h3>Your personal details</h3><p>Enter the details of the person carrying the assets.</p></div>
+   
     <form id="visitForm">
-      <div class="form-grid">
-        <div class="field"><label for="idNumber">ID Number *</label><input type="text" id="idNumber" name="id_num" placeholder="Enter your 13-digit ID number" inputmode="numeric" pattern="[0-9]{13}" maxlength="13" required></div>
-        <div class="field"><label for="firstName">Name *</label><input type="text" id="firstName" name="name" placeholder="Enter your first name" required></div>
-        <div class="field"><label for="surname">Surname *</label><input type="text" id="surname" name="surname" placeholder="Enter your surname" required></div>
-        <div class="field"><label for="email">Email *</label><input type="email" id="email" name="email" placeholder="example@email.com" required></div>
-        <div class="field"><label for="phone">Contact number</label><input id="phone" name="phone" type="tel" placeholder="e.g. 071 234 5678"></div>
-      </div>
+    
       <div class="section-title device-title"><h3>Devices you're carrying</h3><p>Keep your original asset fields. Add another device if needed.</p></div>
       <div id="deviceList">
         <div class="device-entry">
           <div class="device-heading"><b>Device 1</b><button type="button" class="button button-danger remove-device" disabled>Remove</button></div>
-          <div class="form-grid">
+          <div class="form-grid">971015
             <div class="field"><label>Asset Type *</label><select name="asset_category" required><option value="">-- Select Asset Type --</option><option>Laptop</option><option>Monitor / Display</option><option>Camera / Audio Gear</option><option>Network / IT Tool</option><option>Mobile phone</option><option>Tablet</option><option>Printer</option><option>Other Equipment</option></select></div>
             <div class="field"><label>Asset Name / Model *</label><input name="asset_name" required placeholder="e.g. Dell Latitude 5540"></div>
             <div class="field"><label for="assetIdentifier">Asset Identifier/Serial Number *</label><input type="text" id="assetIdentifier" name="asset_identifier" placeholder="e.g. AST-2026-084"></div>
@@ -70,7 +64,7 @@
 </section>
  
 <section class="page" id="adminScan">
-  <div class="hero"><div><span class="eyebrow light">ADMIN / SECURITY PORTAL</span><h2>Scan a user's QR pass</h2><p>Scan the QR code displayed by the user to retrieve their personal and registered asset details.</p></div><div class="hero-icon">🛡️</div></div>
+  <div class="hero"><div><span class="eyebrow light">ADMIN / SECURITY PORTAL</span><h2>Scan a user's QR pass</h2><p>Scan the QR code displayed by the user to retrieve their personal and registered asset details.</p></div></div>
   <div class="scan-layout">
     <div class="panel scan-panel"><h3>QR code scanner</h3><div id="reader"></div><div class="scan-actions">
       <button class="button button-primary" id="startScan">Start camera</button>
@@ -98,7 +92,7 @@
 <div class="toast" id="toast"></div>
 </div>
 
- <script nonce="<?= $nonce ?>" src="./script/api_script.js"></script>
+ <script src="./script/api_script.js"></script>
 
 </body>
 </html>
