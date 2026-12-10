@@ -2,7 +2,7 @@
    DARS — api_script.js
    Wires index.html (User + Admin/Security portal) to the PHP API.
    ===================================================================== */
-const API_BASE = "http://10.196.0.128:8000/api";
+const API_BASE = window.ENV?.API_BASE
 
 const state = {
   user: null,
