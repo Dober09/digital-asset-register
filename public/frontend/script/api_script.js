@@ -1,746 +1,627 @@
-/* =========================================================================
-   DARTS — Digital Asset Register System
-   script.js
-   -------------------------------------------------------------------------
-   Front-end controller for index.html.
+/* =====================================================================
+   DARS — api_script.js
+   Wires index.html (User + Admin/Security portal) to the PHP API.
+   ===================================================================== */
+const API_BASE = "http://10.196.0.128:8000/api";
 
-   It takes the values from the registration form and POSTs them to the
-   PHP endpoint (checkin.php) which writes the visit + asset into MySQL.
-
-   Field mapping (HTML  ->  checkin.php)
-   ---------------------------------------------------------------
-   #idNumber          ->  id_num
-   #firstName         ->  name
-   #surname           ->  surname
-   #email             ->  email
-   #phone             ->  phone              (required by the API!)
-   device[asset_category]   -> asset_category   (extra, kept for records)
-   device[asset_name]       -> asset_name       (extra, kept for records)
-   device[asset_identifier] -> asset_identifier (required)
-   device[asset_descriptor] -> asset_descriptor (required)
-   #personNumber      ->  person_number     (extra)
-   #department        ->  department        (extra)
-   generated passId   ->  pass_id           (extra)
-   ========================================================================= */
-
-"use strict";
-
-/* =========================================================================
-   1. API CONFIGURATION  <-- the only place you normally need to touch
-   ========================================================================= */
-const API = {
-  /* If checkin.php sits in the SAME folder as index.html, leave base "".
-     If it lives in  /api/checkin.php  set base: "api/".
-     For a full URL use e.g. base: "http://localhost/DARTS/api/". */
-  base: "http://10.196.0.128:8000/public/api/",
-
-  /* POST — creates the Asset_Control row (EntryTime, ExitTime = NULL) */
-  checkin: "checkin.php",
-
-  /* Optional: only used by the "Record OUT" / "Sign out" buttons.
-     Create checkout.php later (set ExitTime = NOW()) — if it does not
-     exist the app still works and simply keeps the state on the device. */
-  checkout: "checkout.php"
+const state = {
+  user: null,
+  latestRegistration: null,
+  scanner: null,
+  scanning: false,
+  records: [],
 };
 
-/* Local mirror of every pass (needed for the QR pass + records screens) */
-const STORAGE_KEY = "darts_visit_records_v1";
-
-/* =========================================================================
-   2. SMALL HELPERS
-   ========================================================================= */
-const $  = (id) => document.getElementById(id);
-const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
-
-const getRecords  = () => {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); }
-  catch { return []; }
-};
-const saveRecords = (records) => localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
-
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (c) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  }[c]));
-}
-
-/* A scanned QR payload is JSON: {"type":"DARTS_PASS","passId":"PASS-1234"}.
-   Accepts raw text or JSON and always returns a plain pass ID string. */
-function normalizePassId(raw) {
-  let id = String(raw ?? "").trim();
-  try {
-    const parsed = JSON.parse(id);
-    if (parsed && parsed.passId) id = String(parsed.passId);
-  } catch { /* plain text — ignore */ }
-  return id;
-}
-
-function apiUrl(key) {
-  return API.base + API[key];
-}
-
-let toastTimer = null;
-function toast(message) {
-  const box = $("toast");
-  if (!box) return;
-  box.textContent = message;
-  box.style.display = "block";
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { box.style.display = "none"; }, 4000);
-}
-
-function showBanner(message, type = "success") {
-  const banner = $("statusBanner");
-  if (!banner) return;
-  if (!message) { banner.textContent = ""; banner.className = "banner"; return; }
-  banner.textContent = message;
-  banner.className = "banner " + type;   /* .banner.success / .banner.error */
-}
-
-/* =========================================================================
-   3. THE API CALL — this is what actually stores data in the database
-   ========================================================================= */
-function extractMessage(payload, rawText, status) {
-  if (payload && typeof payload === "object") {
-    const candidates = [
-      payload.message,
-      payload.error,
-      payload.data && payload.data.message,
-      payload.data && payload.data.error
-    ].filter((v) => typeof v === "string" && v.trim() !== "");
-    if (candidates.length) return candidates[0];
-  }
-  const text = String(rawText || "").trim();
-  if (text && text.length < 300 && !text.startsWith("<")) return text;
-  return status >= 400 ? "Request failed (HTTP " + status + ")." : "Request completed.";
-}
-
-/**
- * Sends ONE device to checkin.php (or checkout.php).
- * @returns {Promise<{ok:boolean, message:string, assetId:number|null,
- *                    offline?:boolean, missing?:boolean}>}
- */
-async function postMovement(record, device, direction) {
-  const key = direction === "OUT" ? "checkout" : "checkin";
-
-  if (!API[key]) {
-    return {
-      ok: false, offline: true,
-      message: "No " + key + " endpoint configured — saved on this device only."
-    };
-  }
-
-  /* checkin.php reads $_POST, so FormData (multipart) is the safest body. */
-  const body = new FormData();
-  body.append("id_num",           record.id_num);
-  body.append("name",             record.name);
-  body.append("surname",          record.surname);
-  body.append("email",            record.email);
-  body.append("phone",            record.phone);
-  body.append("person_number",    record.personNumber || "");
-  body.append("department",       record.department || "");
-  body.append("pass_id",          record.passId);
-  body.append("full_name",        record.fullName);
-  body.append("direction",        direction);
-  body.append("asset_category",   device.asset_category || "");
-  body.append("asset_name",       device.asset_name || "");
-  body.append("asset_identifier", device.asset_identifier);
-  body.append("asset_descriptor", device.asset_descriptor);
-  body.append("serial_number",    device.serial_number || "");
-
-  let response;
-  try {
-    response = await fetch(apiUrl(key), {
-      method: "POST",
-      headers: { "Accept": "application/json" },
-      body
-    });
-  } catch (error) {
-    console.error("DARTS network error:", error);
-    return {
-      ok: false, offline: true,
-      message: "Could not reach the server. Check Apache/PHP is running and the API path is correct."
-    };
-  }
-
-  /* Read once as text, then try to parse as JSON (json_ok / json_fail). */
-  const rawText = await response.text();
-  let payload = null;
-  try { payload = rawText ? JSON.parse(rawText) : null; } catch { payload = null; }
-
-  /* Endpoint simply not deployed yet (e.g. checkout.php) */
-  if (response.status === 404 || response.status === 405) {
-    return {
-      ok: false, missing: true,
-      message: "The server has no '" + API[key] + "' endpoint yet — saved on this device only."
-    };
-  }
-
-  const message = extractMessage(payload, rawText, response.status);
-
-  if (!response.ok) {
-    return { ok: false, message };   /* e.g. 409 "Asset is already checked in."
-                                        422 "Missing required fields: ..."  */
-  }
-
-  const assetId =
-    (payload && payload.data && payload.data.asset_id) ??
-    (payload && payload.asset_id) ?? null;
-
-  return { ok: true, message, assetId };
-}
-
-/* =========================================================================
-   4. NAVIGATION / SHELL
-   ========================================================================= */
-const PAGE_TITLES = {
+const pageTitles = {
   userRegister: "Register my devices",
-  myPass:       "My QR pass",
-  adminScan:    "Scan user QR pass",
-  adminRecords: "Visit records"
+  myPass: "My QR pass",
+  adminScan: "Scan user QR pass",
+  adminRecords: "Visit records",
 };
 
-function showPage(pageId) {
-  $$(".page").forEach((page) => page.classList.toggle("active", page.id === pageId));
-  $$(".nav-link").forEach((btn) => btn.classList.toggle("active", btn.dataset.page === pageId));
+/* ------------------------------ helpers ------------------------------ */
+const qs  = (sel, root = document) => root.querySelector(sel);
+const qsa = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-  const title = $("pageTitle");
-  if (title) title.textContent = PAGE_TITLES[pageId] || "Digital Asset Register";
-
-  const sidebar = $("sidebar");
-  if (sidebar) sidebar.classList.remove("open");
-
-  if (pageId === "adminRecords") renderRecords();
-
-  window.scrollTo({ top: 0, behavior: "smooth" });
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
+  );
+}
+function shorten(s, n) {
+  s = String(s || "");
+  return s.length > n ? s.slice(0, n) + "…" : s;
+}
+function unwrap(payload) {
+  if (!payload) return {};
+  if (payload.data && typeof payload.data === "object") return payload.data;
+  return payload;
+}
+function apiMessage(payload, fallback) {
+  if (!payload) return fallback;
+  return payload.message || payload.error || unwrap(payload).message || fallback;
 }
 
-/* =========================================================================
-   5. DEVICE REPEATER (add / remove device blocks)
-   ========================================================================= */
-const deviceEntries = () => $$(".device-entry");
+let redirected = false;
+function handleUnauthorized() {
+  if (redirected) return;
+  redirected = true;
+  localStorage.removeItem("loggedInUser");
+  if (!/login\.html$/i.test(window.location.pathname)) {
+    setTimeout(() => (window.location.href = "login.html"), 100);
+  }
+}
 
-function updateDeviceHeadings() {
-  const entries = deviceEntries();
-  entries.forEach((entry, index) => {
-    const heading = entry.querySelector(".device-heading b");
-    if (heading) heading.textContent = "Device " + (index + 1);
+async function apiGet(endpoint, params) {
+  const url = new URL(`${API_BASE}/${endpoint}`, window.location.origin);
+  if (params) {
+    Object.entries(params).forEach(([k, v]) => {
+      if (v != null) url.searchParams.set(k, v);
+    });
+  }
+  const res = await fetch(url, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  let payload = null;
+  try { payload = await res.json(); } catch {}
+  if (res.status === 401) handleUnauthorized();
+  return { ok: res.ok, status: res.status, payload };
+}
 
-    const remove = entry.querySelector(".remove-device");
-    if (remove) remove.disabled = entries.length === 1;
+async function apiPost(endpoint, data) {
+  const res = await fetch(`${API_BASE}/${endpoint}`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(data ?? {}),
+  });
+  let payload = null;
+  try { payload = await res.json(); } catch {}
+  if (res.status === 401) handleUnauthorized();
+  return { ok: res.ok, status: res.status, payload };
+}
+
+function toast(text) {
+  const el = qs("#toast");
+  if (!el) return;
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+function showBanner(text, type = "info") {
+  const el = qs("#statusBanner");
+  if (!el) return;
+  el.textContent = text;
+  el.className = `banner ${type}`;
+  el.style.display = "block";
+  clearTimeout(showBanner._t);
+  showBanner._t = setTimeout(() => (el.style.display = "none"), 6000);
+}
+
+function setFormBusy(form, busy) {
+  const btn = form.querySelector('button[type="submit"]');
+  if (!btn) return;
+  btn.disabled = busy;
+  if (busy) {
+    btn.dataset.label = btn.textContent;
+    btn.textContent = "Please wait…";
+  } else if (btn.dataset.label) {
+    btn.textContent = btn.dataset.label;
+  }
+}
+
+/* ---------------------------- page routing ---------------------------- */
+function switchPage(pageId) {
+  qsa(".page").forEach(p => p.classList.toggle("active", p.id === pageId));
+  qsa(".nav-link").forEach(b =>
+    b.classList.toggle("active", b.dataset.page === pageId)
+  );
+  const t = qs("#pageTitle");
+  if (t) t.textContent = pageTitles[pageId] || pageId;
+
+  if (pageId === "myPass" && isUserRole()) loadMyPass();
+  if (pageId === "adminRecords" && isStaffRole()) loadRecords();
+
+  qs("#sidebar")?.classList.remove("open");
+}
+
+const isUserRole  = () => ["worker", "visitor"].includes(state.user?.role);
+const isStaffRole = () => ["security", "admin"].includes(state.user?.role);
+
+/* --------------------------- user / role UI --------------------------- */
+function getUserFromStorage() {
+  try { return JSON.parse(localStorage.getItem("loggedInUser") || "null"); }
+  catch { return null; }
+}
+
+function renderUserChip(user) {
+  const chip = qs(".user-chip");
+  if (!chip) return;
+
+  const fullName =
+    [user.name, user.surname].filter(Boolean).join(" ") || user.email || "User";
+  const initials = (user.name || user.email || "?").charAt(0).toUpperCase();
+  const roleLabel = (user.role || "user").toUpperCase();
+
+  chip.innerHTML = `
+    <span class="avatar">${escapeHtml(initials)}</span>
+    <span>
+      <b>${escapeHtml(fullName)}</b>
+      <small>${escapeHtml(roleLabel)}</small>
+    </span>
+    <button id="logoutBtn" class="button button-outline"
+            style="margin-left:10px;padding:6px 10px;font-size:12px">Logout</button>
+  `;
+  qs("#logoutBtn")?.addEventListener("click", logout);
+}
+
+async function logout() {
+  try { await apiPost("logout.php", {}); } catch {}
+  localStorage.removeItem("loggedInUser");
+  window.location.href = "login.html";
+}
+
+function applyRoleUI() {
+  const user = state.user;
+  const userVisible  = isUserRole();
+  const staffVisible = isStaffRole();
+
+  qsa(".role-label").forEach(label => {
+    const t = (label.textContent || "").toUpperCase();
+    if (t.includes("USER"))  label.style.display = userVisible  ? "" : "none";
+    if (t.includes("ADMIN")) label.style.display = staffVisible ? "" : "none";
+  });
+
+  qsa(".nav-link").forEach(btn => {
+    const p = btn.dataset.page;
+    if (p === "userRegister" || p === "myPass")
+      btn.style.display = userVisible ? "" : "none";
+    if (p === "adminScan" || p === "adminRecords")
+      btn.style.display = staffVisible ? "" : "none";
+  });
+
+  const landing = userVisible ? "userRegister" : "adminScan";
+  switchPage(landing);
+
+  if (userVisible) loadMyPass();
+}
+
+/* ------------------------- asset registration ------------------------ */
+let deviceCounter = 0;
+
+function renumberDevices() {
+  const entries = qsa("#deviceList .device-entry");
+  entries.forEach((entry, i) => {
+    const b = entry.querySelector(".device-heading b");
+    if (b) b.textContent = `Device ${i + 1}`;
+    const rm = entry.querySelector(".remove-device");
+    if (rm) rm.disabled = entries.length <= 1;
   });
 }
 
 function addDeviceEntry() {
-  const template = deviceEntries()[0];
-  if (!template) return;
+  const list = qs("#deviceList");
+  const first = list?.querySelector(".device-entry");
+  if (!list || !first) return;
 
-  const copy = template.cloneNode(true);
-  copy.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
-  copy.querySelectorAll("label[for]").forEach((label) => label.removeAttribute("for"));
-  copy.querySelectorAll("input").forEach((input) => { input.value = ""; });
-  copy.querySelectorAll("select").forEach((select) => { select.selectedIndex = 0; });
+  const clone = first.cloneNode(true);
+  clone.querySelectorAll("[id]").forEach(el => el.removeAttribute("id"));
+  clone.querySelectorAll("input").forEach(el => (el.value = ""));
+  clone.querySelectorAll("select").forEach(el => (el.selectedIndex = 0));
 
-  $("deviceList").appendChild(copy);
-  updateDeviceHeadings();
-
-  const firstField = copy.querySelector("select, input");
-  if (firstField) firstField.focus();
+  const rm = clone.querySelector(".remove-device");
+  if (rm) {
+    rm.disabled = false;
+    rm.addEventListener("click", removeDeviceEntry);
+  }
+  list.appendChild(clone);
+  deviceCounter++;
+  renumberDevices();
 }
 
-function collectDevices() {
-  return deviceEntries().map((entry) => {
-    const value = (name) => {
-      const field = entry.querySelector('[name="' + name + '"]');
-      return field ? field.value.trim() : "";
-    };
-    const identifier = value("asset_identifier");
-
-    return {
-      asset_category:   value("asset_category"),
-      asset_name:       value("asset_name"),
-      asset_identifier: identifier,
-      asset_descriptor: value("asset_descriptor"),
-      serial_number:    value("serial_number") || identifier,
-      direction:        "IN"
-    };
-  });
+function removeDeviceEntry(e) {
+  const entry = e.currentTarget.closest(".device-entry");
+  const list = qs("#deviceList");
+  if (!entry || !list || list.children.length <= 1) return;
+  entry.remove();
+  renumberDevices();
 }
 
-/* =========================================================================
-   6. REGISTRATION SUBMIT  ->  checkin.php
-   ========================================================================= */
-async function handleRegistration(event) {
-  event.preventDefault();
-  const form = event.currentTarget;
-  showBanner("");
+function collectAssets() {
+  const entries = qsa("#deviceList .device-entry");
+  const assets = [];
 
-  /* Trim everything before validating */
-  form.querySelectorAll('input[type="text"], input[type="email"], input[type="tel"]')
-      .forEach((el) => { el.value = el.value.trim(); });
+  entries.forEach((el, i) => {
+    const category  = el.querySelector('[name="asset_category"]')?.value.trim() || "";
+    const name      = el.querySelector('[name="asset_name"]')?.value.trim() || "";
+    const serial    = el.querySelector('[name="asset_identifier"]')?.value.trim() || "";
+    const descriptor= el.querySelector('[name="asset_descriptor"]')?.value.trim() || "";
 
-  if (!form.reportValidity()) {
-    showBanner("Please complete all required fields marked with * correctly.", "error");
-    return;
-  }
+    if (!name || !serial || !descriptor) {
+      throw new Error(`Device ${i + 1}: complete name, serial and description.`);
+    }
 
-  /* --- client-side checks that mirror the API validation --------------- */
-  const idNum = ($("idNumber")?.value || "").trim();
-  if (!/^\d{13}$/.test(idNum)) {
-    showBanner("The ID number must be exactly 13 digits (South African ID).", "error");
-    $("idNumber")?.focus();
-    return;
-  }
-
-  const phone = ($("phone")?.value || "").trim();
-  if (!phone) {                       /* checkin.php requires 'phone' */
-    showBanner("A contact number is required before the server will accept the registration.", "error");
-    $("phone")?.focus();
-    return;
-  }
-
-  const devices = collectDevices();
-  const incomplete = devices.findIndex(
-    (d) => !d.asset_category || !d.asset_name || !d.asset_identifier || !d.asset_descriptor
-  );
-  if (incomplete !== -1) {
-    showBanner("Device " + (incomplete + 1) + " is missing required information.", "error");
-    return;
-  }
-
-  const name    = ($("firstName")?.value || "").trim();
-  const surname = ($("surname")?.value || "").trim();
-
-  const record = {
-    passId:       "PASS-" + Date.now().toString().slice(-8),
-    fullName:     (name + " " + surname).trim(),
-    id_num:       idNum,
-    name:         name,
-    surname:      surname,
-    email:        ($("email")?.value || "").trim(),
-    personNumber: ($("personNumber")?.value || "").trim(),
-    department:   ($("department")?.value || "").trim(),
-    phone:        phone,
-    devices:      devices,
-    registered:   new Date().toLocaleString()
-  };
-
-  /* --- send every device to the API ------------------------------------ */
-  const submitBtn    = form.querySelector('button[type="submit"]');
-  const originalText = submitBtn ? submitBtn.textContent : "";
-  if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Saving to database…"; }
-
-  const results = [];
-  for (const device of devices) {
-    /* sequential on purpose: keeps the DB log order predictable */
-    results.push(await postMovement(record, device, "IN"));
-  }
-
-  if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = originalText; }
-
-  const savedDevices = devices.filter((_, i) => results[i].ok);
-  const failedCount  = devices.length - savedDevices.length;
-
-  /* Keep the server asset ids for later check-out calls */
-  savedDevices.forEach((device) => {
-    const index = devices.indexOf(device);
-    if (results[index].assetId) device.asset_id = results[index].assetId;
+    assets.push({
+      name: category ? `${category} — ${name}` : name,
+      serial_number: serial,
+      description: descriptor,
+    });
   });
 
-  /* --- nothing stored at all: stay on the form so the user can retry ---- */
-  if (savedDevices.length === 0) {
-    const reason = results.find((r) => !r.ok);
-    showBanner(reason ? reason.message : "The server rejected the registration.", "error");
-    toast("Registration was not saved. Please try again.");
-    return;
-  }
-
-  /* --- at least one device stored: create the pass ---------------------- */
-  record.devices = savedDevices;
-
-  const records = getRecords();
-  records.push(record);
-  saveRecords(records);
-
-  renderPass(record);
-
-  form.reset();
-  $$(".device-entry").slice(1).forEach((entry) => entry.remove());
-  updateDeviceHeadings();
-
-  showPage("myPass");
-
-  if (failedCount === 0) {
-    showBanner(
-      "All " + devices.length + " device(s) were saved to the database. Your QR pass is ready.",
-      "success"
-    );
-    toast("Saved to database. QR pass generated.");
-  } else {
-    const firstFailure = results.find((r) => !r.ok);
-    showBanner(
-      savedDevices.length + " device(s) saved, " + failedCount + " failed: " +
-      (firstFailure ? firstFailure.message : ""),
-      "error"
-    );
-    toast("Some devices were not saved — see the message above.");
-  }
+  return assets;
 }
 
-/* =========================================================================
-   7. MY QR PASS
-   ========================================================================= */
-function renderPass(record) {
-  if (!record) return;
+async function handleVisitSubmit(e) {
+  e.preventDefault();
+  const form = e.currentTarget;
 
-  const status = $("passStatus");
-  if (status) status.textContent = "Registered for " + record.fullName;
+  let assets;
+  try { assets = collectAssets(); }
+  catch (err) { showBanner(err.message, "error"); return; }
 
-  const passIdDisplay = $("passIdDisplay");
-  if (passIdDisplay) passIdDisplay.textContent = "PASS ID: " + record.passId;
+  if (!assets.length) { showBanner("Add at least one device.", "error"); return; }
 
-  const qrBox = $("userQr");
-  if (qrBox) {
-    qrBox.innerHTML = "";
-    const payload = JSON.stringify({ type: "DARTS_PASS", passId: record.passId });
-
-    if (typeof QRCode !== "undefined") {
-      new QRCode(qrBox, {
-        text: payload,
-        width: 190,
-        height: 190,
-        correctLevel: QRCode.CorrectLevel.M
-      });
-    } else {
-      qrBox.innerHTML =
-        '<p>QR library could not load. Check your internet connection.</p>';
-    }
-  }
-
-  const summary = $("myDeviceSummary");
-  if (summary) {
-    summary.className = "device-summary";
-    summary.innerHTML = record.devices.length
-      ? record.devices.map((device, index) => `
-          <div class="summary-item">
-            <b>Device ${index + 1}: ${escapeHtml(device.asset_name)}</b><br>
-            Type: ${escapeHtml(device.asset_category)}<br>
-            Serial / tag: ${escapeHtml(device.serial_number)}<br>
-            Identifier: ${escapeHtml(device.asset_identifier)}<br>
-            Description: ${escapeHtml(device.asset_descriptor)}
-          </div>`).join("")
-      : '<div class="empty-state">No devices on this pass.</div>';
-  }
-
-  const printBtn = $("printPass");
-  if (printBtn) printBtn.disabled = false;
-}
-
-/* =========================================================================
-   8. ADMIN: LOAD A PASS FROM QR / MANUAL ENTRY
-   ========================================================================= */
-function findRecord(passId) {
-  const needle = normalizePassId(passId).toLowerCase();
-  if (!needle) return null;
-  return getRecords().find((r) => String(r.passId).toLowerCase() === needle) || null;
-}
-
-function loadPass(raw) {
-  const container = $("adminPassDetails");
-  if (!container) return null;
-
-  const passId = normalizePassId(raw);
-  if (!passId) {
-    container.innerHTML = '<div class="empty-state">Scan a QR code or enter a pass ID.</div>';
-    return null;
-  }
-
-  const record = findRecord(passId);
-  if (!record) {
-    container.innerHTML =
-      '<div class="empty-state">No pass found for “' + escapeHtml(passId) +
-      '”. Check the pass ID or ask the user to register first.</div>';
-    return null;
-  }
-
-  const manual = $("manualPassId");
-  if (manual) manual.value = record.passId;
-
-  container.innerHTML =
-    '<div class="summary-item">' +
-      '<b>' + escapeHtml(record.fullName) + '</b><br>' +
-      'ID Number: ' + escapeHtml(record.id_num) + '<br>' +
-      'Email: ' + escapeHtml(record.email) + '<br>' +
-      'Employee / visitor no.: ' + escapeHtml(record.personNumber || "Not provided") + '<br>' +
-      'Department: ' + escapeHtml(record.department || "Not provided") + '<br>' +
-      'Contact: ' + escapeHtml(record.phone || "Not provided") + '<br>' +
-      '<b>' + escapeHtml(record.passId) + '</b>' +
-    '</div>' +
-    record.devices.map((device, index) => {
-      const inside = device.direction === "IN";
-      return '<div class="admin-device">' +
-        '<b>Device ' + (index + 1) + ': ' + escapeHtml(device.asset_name) + '</b><br>' +
-        'Type: ' + escapeHtml(device.asset_category) + '<br>' +
-        'Serial / tag: ' + escapeHtml(device.serial_number) + '<br>' +
-        'Identifier: ' + escapeHtml(device.asset_identifier) + '<br>' +
-        'Description: ' + escapeHtml(device.asset_descriptor) + '<br>' +
-        'Current status: ' +
-          '<span class="status ' + (inside ? "in" : "out") + '">' +
-            (inside ? "INSIDE" : "OUTSIDE") +
-          '</span>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">' +
-          '<button class="button button-primary" data-pass-id="' + escapeHtml(record.passId) +
-            '" data-index="' + index + '" data-dir="IN">Record IN</button>' +
-          '<button class="button button-outline" data-pass-id="' + escapeHtml(record.passId) +
-            '" data-index="' + index + '" data-dir="OUT">Record OUT</button>' +
-        '</div>' +
-      '</div>';
-    }).join("");
-
-  return record;
-}
-
-/* =========================================================================
-   9. ADMIN: RECORD A MOVEMENT (calls checkin.php / checkout.php)
-   ========================================================================= */
-async function recordMovement(passId, index, direction, options = {}) {
-  const records = getRecords();
-  const record  = records.find((r) => r.passId === passId);
-  if (!record) {
-    if (!options.silent) toast("Pass not found.");
-    return { ok: false, message: "Pass not found." };
-  }
-
-  const device = record.devices[index];
-  if (!device) {
-    if (!options.silent) toast("Device not found on this pass.");
-    return { ok: false, message: "Device not found." };
-  }
-
-  if (device.direction === direction) {
-    if (!options.silent) {
-      toast("Device " + (index + 1) + " is already marked " +
-            (direction === "IN" ? "inside" : "outside") + ".");
-    }
-    return { ok: true, unchanged: true };
-  }
-
-  const result = await postMovement(record, device, direction);
-
-  /* Update the local mirror when the server accepted it — or when there is
-     simply no server endpoint, so the guard can keep working offline. */
-  if (result.ok || result.offline || result.missing) {
-    device.direction    = direction;
-    device.lastMovement = new Date().toLocaleString();
-    if (result.assetId) device.asset_id = result.assetId;
-    saveRecords(records);
-  }
-
-  loadPass(record.passId);
-  renderRecords();
-
-  if (!options.silent) {
-    if (result.ok) {
-      toast("Saved to database — device " + (index + 1) + " marked " + direction + ".");
-    } else if (result.offline || result.missing) {
-      toast("Device " + (index + 1) + " updated on this device only — " + result.message);
-    } else {
-      toast(result.message);
-    }
-  }
-
-  return result;
-}
-
-/* Bulk sign-in / sign-out for the "manual pass ID" buttons */
-async function signAll(direction) {
-  const input = $("manualPassId");
-  const record = loadPass(input ? input.value : "");
-  if (!record) { toast("Enter or scan a valid pass ID first."); return; }
-
-  const pending = record.devices
-    .map((_, index) => index)
-    .filter((index) => record.devices[index].direction !== direction);
-
-  if (pending.length === 0) {
-    toast("All devices are already " + (direction === "IN" ? "checked in" : "checked out") + ".");
-    return;
-  }
-
-  let saved = 0;
-  let failed = 0;
-
-  for (const index of pending) {
-    const result = await recordMovement(record.passId, index, direction, { silent: true });
-    if (result.ok) saved++; else failed++;
-  }
-
-  loadPass(record.passId);
-  renderRecords();
-
-  if (failed === 0) {
-    toast(saved + " device(s) saved to the database (" + direction + ").");
-  } else {
-    toast(saved + " saved, " + failed + " failed. Check the device list for details.");
-  }
-}
-
-/* =========================================================================
-   10. ADMIN: VISIT RECORDS TABLE
-   ========================================================================= */
-function renderRecords() {
-  const table = $("recordsTable");
-  if (!table) return;
-
-  const query = (($("recordSearch")?.value) || "").trim().toLowerCase();
-
-  const records = getRecords().filter((record) => {
-    if (!query) return true;
-    const haystack = [
-      record.passId, record.fullName, record.id_num, record.email,
-      ...record.devices.map((d) =>
-        d.asset_name + " " + d.asset_category + " " + d.asset_identifier + " " + d.asset_descriptor)
-    ].join(" ").toLowerCase();
-    return haystack.includes(query);
-  });
-
-  if (records.length === 0) {
-    table.innerHTML =
-      '<tr><td colspan="6" class="empty">No matching visit records yet.</td></tr>';
-    return;
-  }
-
-  table.innerHTML = records.map((record) => {
-    const inside  = record.devices.filter((d) => d.direction === "IN").length;
-    const outside = record.devices.length - inside;
-
-    return '<tr>' +
-      '<td>' + escapeHtml(record.passId) + '</td>' +
-      '<td>' + escapeHtml(record.fullName) +
-        '<br><small class="muted">' + escapeHtml(record.id_num) + '</small></td>' +
-      '<td>' + record.devices.length + '</td>' +
-      '<td><span class="status in">' + inside + '</span></td>' +
-      '<td><span class="status out">' + outside + '</span></td>' +
-      '<td>' + escapeHtml(record.registered) + '</td>' +
-    '</tr>';
-  }).join("");
-}
-
-/* =========================================================================
-   11. ADMIN: CAMERA SCANNER
-   ========================================================================= */
-let adminScanner = null;
-
-async function stopAdminScanner(silent = false) {
-  if (!adminScanner) {
-    if (!silent) toast("The camera is not running.");
-    return;
-  }
+  setFormBusy(form, true);
   try {
-    await adminScanner.stop();
-    await adminScanner.clear();
-  } catch { /* already stopped */ }
-  adminScanner = null;
-  if (!silent) toast("Camera stopped.");
+    const { ok, payload } = await apiPost("register_asset.php", { assets });
+    if (!ok) {
+      showBanner(apiMessage(payload, "Registration failed."), "error");
+      return;
+    }
+    const d = unwrap(payload);
+    showBanner("Devices registered. Your QR pass is ready.", "success");
+
+    // Reset the form
+    form.reset();
+    qsa("#deviceList .device-entry").forEach((entry, i) => {
+      if (i > 0) entry.remove();
+    });
+    renumberDevices();
+
+    // Navigate to QR pass — loadMyPass() will re-fetch fresh state from the server
+    switchPage("myPass");
+    toast(`QR created: ${shorten(d.qr_code, 12)}`);
+  } catch (err) {
+    console.error(err);
+    showBanner("Cannot reach the server. Try again.", "error");
+  } finally {
+    setFormBusy(form, false);
+  }
 }
 
-async function startAdminScanner() {
-  if (typeof Html5Qrcode === "undefined") {
-    toast("QR scanner library could not load. Check your internet connection.");
+/* ------------------------------ My pass ------------------------------ */
+function renderQr(qrCode) {
+  const box = qs("#userQr");
+  if (!box) return;
+  box.innerHTML = "";
+  // eslint-disable-next-line no-undef
+  new QRCode(box, {
+    text: qrCode,
+    width: 220,
+    height: 220,
+    colorDark: "#0b1f3a",
+    colorLight: "#ffffff",
+    correctLevel: QRCode.CorrectLevel.H,
+  });
+  const idEl = qs("#passIdDisplay");
+  if (idEl) idEl.textContent = `PASS ID: ${qrCode}`;
+  const btn = qs("#printPass");
+  if (btn) btn.disabled = false;
+}
+
+function renderDeviceSummary(reg) {
+  const el = qs("#myDeviceSummary");
+  if (!el) return;
+
+  if (!reg || !reg.assets || !reg.assets.length) {
+    el.className = "device-summary empty-state";
+    el.textContent = "Register your devices first to see them here.";
     return;
   }
 
-  if (adminScanner) {
-    try { await adminScanner.stop(); } catch { /* ignore */ }
-    adminScanner = null;
+  el.className = "device-summary";
+  el.innerHTML = reg.assets
+    .map(a => `
+      <div class="device-card" style="padding:10px;border-bottom:1px solid #e6e6e6">
+        <b>${escapeHtml(a.name)}</b><br>
+        <small>Serial: ${escapeHtml(a.serial_number)}</small>
+        ${a.description ? `<p style="margin:4px 0 0">${escapeHtml(a.description)}</p>` : ""}
+      </div>`)
+    .join("");
+}
+
+async function loadMyPass() {
+  if (!isUserRole()) return;
+
+  const { ok, payload } = await apiGet("my_assets.php");
+  if (!ok) return;
+
+  const regs = unwrap(payload).registrations || [];
+  if (!regs.length) {
+    qs("#passStatus").textContent = "No pass created yet";
+    const box = qs("#userQr");
+    if (box) box.innerHTML =
+      '<div class="qr-placeholder">▣</div><p>Your QR code will appear here after registration.</p>';
+    qs("#passIdDisplay").textContent = "PASS ID: —";
+    qs("#printPass").disabled = true;
+    renderDeviceSummary(null);
+    return;
   }
 
-  adminScanner = new Html5Qrcode("reader");
+  const reg = regs[0]; // latest
+  state.latestRegistration = reg;
+
+  renderQr(reg.qr_code);
+  renderDeviceSummary(reg);
+
+  const statusEl = qs("#passStatus");
+  if (statusEl) {
+    statusEl.textContent = reg.valid_today
+      ? `Valid today · ${reg.status === "in" ? "Inside" : "Outside"}`
+      : `Expired — registered ${new Date(reg.registered_at).toLocaleDateString()}`;
+  }
+}
+
+/* ---------------------------- admin scan ---------------------------- */
+async function startScan() {
+  if (state.scanning) return;
+  const reader = qs("#reader");
+  if (!reader) return;
+  reader.innerHTML = "";
 
   try {
-    await adminScanner.start(
+    // eslint-disable-next-line no-undef
+    state.scanner = new Html5Qrcode("reader");
+    state.scanning = true;
+    await state.scanner.start(
       { facingMode: "environment" },
-      { fps: 10, qrbox: { width: 220, height: 220 } },
-      async (decodedText) => {
-        const record = loadPass(decodedText);
-        toast(record ? "QR pass scanned: " + record.passId : "QR scanned, but no matching pass was found.");
-        await stopAdminScanner(true);
-      },
-      () => { /* per-frame decode errors — ignore */ }
+      { fps: 10, qrbox: { width: 250, height: 250 } },
+      (decodedText) => onScanSuccess(decodedText),
+      () => {}
     );
-  } catch (error) {
-    console.error("DARTS camera error:", error);
-    adminScanner = null;
-    toast("Could not start the camera. Allow camera access and use HTTPS or localhost.");
+  } catch (err) {
+    state.scanning = false;
+    state.scanner = null;
+    alert("Could not start camera: " + err);
   }
 }
 
-/* =========================================================================
-   12. INITIALISATION
-   ========================================================================= */
-function init() {
-  /* --- navigation ------------------------------------------------------ */
-  $$(".nav-link").forEach((btn) =>
-    btn.addEventListener("click", () => showPage(btn.dataset.page)));
+async function stopScan() {
+  if (!state.scanner || !state.scanning) return;
+  try { await state.scanner.stop(); await state.scanner.clear(); } catch {}
+  state.scanner = null;
+  state.scanning = false;
+  const reader = qs("#reader");
+  if (reader) reader.innerHTML = "";
+}
 
-  $("menuBtn")?.addEventListener("click", () =>
-    $("sidebar")?.classList.toggle("open"));
+async function onScanSuccess(decodedText) {
+  await stopScan();
+  const qr = decodedText.trim();
+  const detail = await fetchRegistrationDetail(qr);
+  if (!detail) return;
+  renderAdminDetails(detail);
 
-  /* --- device repeater -------------------------------------------------- */
-  $("addDevice")?.addEventListener("click", addDeviceEntry);
+  const scan = await apiPost("scan.php", { qr_code: qr });
+  if (!scan.ok) {
+    toast(apiMessage(scan.payload, "Scan failed."));
+    return;
+  }
+  const d = unwrap(scan.payload);
+  toast(d.message || (d.direction === "in" ? "Checked in." : "Checked out."));
 
-  $("deviceList")?.addEventListener("click", (event) => {
-    const btn = event.target.closest(".remove-device");
-    if (!btn || btn.disabled) return;
-    btn.closest(".device-entry")?.remove();
-    updateDeviceHeadings();
-  });
+  const fresh = await fetchRegistrationDetail(qr);
+  if (fresh) renderAdminDetails(fresh);
+  loadRecords();
+}
 
-  /* --- fields the API insists on --------------------------------------- */
-  const phone = $("phone");
-  if (phone) phone.required = true;
-  $$('.device-entry [name="asset_identifier"]').forEach((el) => { el.required = true; });
+async function fetchRegistrationDetail(qrCode) {
+  const { ok, payload } = await apiGet("registration_detail.php", { qr_code: qrCode });
+  if (!ok) {
+    const msg = apiMessage(payload, "Pass not found.");
+    renderAdminDetails(null, msg);
+    toast(msg);
+    return null;
+  }
+  return unwrap(payload);
+}
 
-  /* --- registration form ------------------------------------------------ */
-  $("visitForm")?.addEventListener("submit", handleRegistration);
+function renderAdminDetails(detail, errorMessage) {
+  const el = qs("#adminPassDetails");
+  if (!el) return;
 
-  /* --- pass ------------------------------------------------------------- */
-  $("printPass")?.addEventListener("click", () => window.print());
+  if (!detail) {
+    el.className = "empty-state";
+    el.textContent =
+      errorMessage ||
+      "No pass loaded. Scan a user's QR code or enter the pass ID.";
+    return;
+  }
 
-  /* --- admin: manual pass entry ---------------------------------------- */
-  const manualInput = $("manualPassId");
-  manualInput?.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") { event.preventDefault(); loadPass(manualInput.value); }
-  });
-  manualInput?.addEventListener("change", () => loadPass(manualInput.value));
+  const reg  = detail.registration || {};
+  const asst = detail.assets || [];
+  const mv   = detail.movements || [];
+  const statusText =
+    reg.status === "in" ? "Inside" : reg.status === "out" ? "Outside" : "Pending";
 
-  $("signInBtn")?.addEventListener("click", () => signAll("IN"));
-  $("signOutBtn")?.addEventListener("click", () => signAll("OUT"));
+  el.className = "";
+  el.innerHTML = `
+    <div class="detail-card" style="padding:12px;border:1px solid #e6e6e6;border-radius:8px;margin-bottom:12px">
+      <h4 style="margin:0 0 4px">${escapeHtml(reg.owner_name || "")}</h4>
+      <p class="muted" style="margin:0 0 8px">
+        ${escapeHtml(reg.owner_email || "")} · ${escapeHtml(reg.owner_role || "")}
+      </p>
+      <p style="margin:2px 0"><b>Pass ID:</b> ${escapeHtml(reg.qr_code || "")}</p>
+      <p style="margin:2px 0"><b>Status:</b> ${escapeHtml(statusText)}</p>
+      <p style="margin:2px 0"><b>Registered:</b> ${reg.registered_at ? new Date(reg.registered_at).toLocaleString() : ""}</p>
+      ${reg.valid_today ? "" : `<p style="color:#c0392b;margin:6px 0 0">⚠ This pass is from another day.</p>`}
+    </div>
 
-  /* --- admin: per-device IN/OUT buttons (event delegation) -------------- */
-  $("adminPassDetails")?.addEventListener("click", (event) => {
-    const btn = event.target.closest("button[data-dir]");
-    if (!btn) return;
-    recordMovement(btn.dataset.passId, Number(btn.dataset.index), btn.dataset.dir);
-  });
+    <h4 style="margin:8px 0 4px">Devices (${asst.length})</h4>
+    <div class="table-wrap">
+      <table><thead><tr><th>Name</th><th>Serial</th><th>Description</th></tr></thead>
+      <tbody>
+        ${asst.map(a => `
+          <tr>
+            <td>${escapeHtml(a.name)}</td>
+            <td>${escapeHtml(a.serial_number)}</td>
+            <td>${escapeHtml(a.description || "")}</td>
+          </tr>`).join("") || '<tr><td colspan="3">No devices.</td></tr>'}
+      </tbody></table>
+    </div>
 
-  /* --- admin: camera ---------------------------------------------------- */
-  $("startScan")?.addEventListener("click", startAdminScanner);
-  $("stopScan")?.addEventListener("click", () => stopAdminScanner(false));
+    <h4 style="margin:12px 0 4px">Movement history (${mv.length})</h4>
+    <div class="table-wrap">
+      <table><thead><tr><th>Direction</th><th>When</th><th>By</th></tr></thead>
+      <tbody>
+        ${mv.map(m => `
+          <tr>
+            <td>${m.direction === "in" ? "IN" : "OUT"}</td>
+            <td>${new Date(m.scanned_at).toLocaleString()}</td>
+            <td>${escapeHtml(m.scanner || "")}</td>
+          </tr>`).join("") || '<tr><td colspan="3">No movements yet.</td></tr>'}
+      </tbody></table>
+    </div>
+  `;
+}
 
-  /* --- records search --------------------------------------------------- */
-  $("recordSearch")?.addEventListener("input", renderRecords);
+async function manualScan(direction) {
+  const qrCode = (qs("#manualPassId")?.value || "").trim();
+  if (!qrCode) { toast("Enter a pass ID."); return; }
 
-  /* --- restore state on reload ------------------------------------------ */
-  updateDeviceHeadings();
+  const detail = await fetchRegistrationDetail(qrCode);
+  if (!detail) return;
+  renderAdminDetails(detail);
 
-  const records = getRecords();
-  if (records.length > 0) renderPass(records[records.length - 1]);
+  const status = detail.registration?.status;
+  if (direction === "in" && status === "in") { toast("Already checked in."); return; }
+  if (direction === "out" && status !== "in") { toast("Not currently inside."); return; }
+
+  const scan = await apiPost("scan.php", { qr_code: qrCode });
+  if (!scan.ok) { toast(apiMessage(scan.payload, "Scan failed.")); return; }
+
+  const d = unwrap(scan.payload);
+  toast(d.message || (d.direction === "in" ? "Checked in." : "Checked out."));
+
+  const fresh = await fetchRegistrationDetail(qrCode);
+  if (fresh) renderAdminDetails(fresh);
+  loadRecords();
+}
+
+/* ----------------------------- records ----------------------------- */
+const assetCountCache = new Map();
+
+async function getAssetCount(qrCode) {
+  if (assetCountCache.has(qrCode)) return assetCountCache.get(qrCode);
+  const { ok, payload } = await apiGet("registration_detail.php", { qr_code: qrCode });
+  const count = ok ? (unwrap(payload).assets || []).length : "—";
+  assetCountCache.set(qrCode, count);
+  return count;
+}
+
+async function loadRecords() {
+  if (!isStaffRole()) return;
+  const tbody = qs("#recordsTable");
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="6" class="empty">Loading…</td></tr>';
+
+  const { ok, payload } = await apiGet("movements.php", { limit: 200 });
+  if (!ok) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty">Could not load records.</td></tr>';
+    return;
+  }
+  state.records = unwrap(payload).movements || [];
   renderRecords();
 }
 
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", init);
-} else {
-  init();
+function renderRecords() {
+  const tbody = qs("#recordsTable");
+  if (!tbody) return;
+
+  const search = (qs("#recordSearch")?.value || "").toLowerCase();
+
+  // Group by registration
+  const groups = new Map();
+  for (const m of state.records) {
+    const key = m.registration_id;
+    if (!groups.has(key)) {
+      groups.set(key, {
+        qr_code: m.qr_code,
+        owner: m.owner,
+        registered_at: m.registered_at,
+        scans: 0,
+        latest: null,
+      });
+    }
+    const g = groups.get(key);
+    g.scans++;
+    if (!g.latest || new Date(m.scanned_at) > new Date(g.latest.scanned_at)) {
+      g.latest = m;
+    }
+  }
+
+  let rows = Array.from(groups.values());
+  if (search) {
+    rows = rows.filter(r =>
+      (r.qr_code || "").toLowerCase().includes(search) ||
+      (r.owner || "").toLowerCase().includes(search)
+    );
+  }
+
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty">No visit records yet.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows.map(r => {
+    const inside = r.latest?.direction === "in";
+    return `
+      <tr>
+        <td>${escapeHtml(shorten(r.qr_code, 14))}</td>
+        <td>${escapeHtml(r.owner || "")}</td>
+        <td class="devices-cell" data-qr="${escapeHtml(r.qr_code)}">…</td>
+        <td>${inside ? "✔" : "—"}</td>
+        <td>${!inside ? "✔" : "—"}</td>
+        <td>${r.registered_at ? new Date(r.registered_at).toLocaleDateString() : ""}</td>
+      </tr>`;
+  }).join("");
+
+  // Non-blocking device counts (cached)
+  qsa("#recordsTable .devices-cell").forEach(async cell => {
+    const count = await getAssetCount(cell.dataset.qr);
+    cell.textContent = count;
+  });
 }
+
+/* ------------------------------- init ------------------------------- */
+document.addEventListener("DOMContentLoaded", async () => {
+  // Only run on the portal (index.html)
+  if (!qs("#pageTitle")) return;
+
+  const user = getUserFromStorage();
+  if (!user) { window.location.href = "login.html"; return; }
+
+  state.user = user;
+  renderUserChip(user);
+  applyRoleUI();
+
+  // Form + interactions
+  qs("#visitForm")?.addEventListener("submit", handleVisitSubmit);
+  qs("#addDevice")?.addEventListener("click", addDeviceEntry);
+  qsa(".remove-device").forEach(b => b.addEventListener("click", removeDeviceEntry));
+  renumberDevices();
+
+  qs("#startScan")?.addEventListener("click", startScan);
+  qs("#stopScan")?.addEventListener("click", stopScan);
+  qs("#signInBtn")?.addEventListener("click", () => manualScan("in"));
+  qs("#signOutBtn")?.addEventListener("click", () => manualScan("out"));
+  qs("#printPass")?.addEventListener("click", () => window.print());
+  qs("#menuBtn")?.addEventListener("click", () => qs("#sidebar")?.classList.toggle("open"));
+  qsa(".nav-link").forEach(btn =>
+    btn.addEventListener("click", () => switchPage(btn.dataset.page))
+  );
+  qs("#recordSearch")?.addEventListener("input", renderRecords);
+});

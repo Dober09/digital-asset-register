@@ -27,15 +27,26 @@
           <input type="email" id="regEmail" placeholder="Enter work email" required>
         </div>
 
-        <div class="input-group">
-          <label for="regPassword">Password</label>
-          <input type="password" id="regPassword" placeholder="Create password (min 6 chars)" minlength="6" required>
-        </div>
+       <div class="input-group">
+  <label for="regPassword">Password</label>
+  <input type="password" id="regPassword"
+         placeholder="Create password (min 8 chars)" minlength="8" required>
+</div>
 
-        <div class="input-group">
-          <label for="confirmPassword">Confirm Password</label>
-          <input type="password" id="confirmPassword" placeholder="Confirm password" minlength="6" required>
-        </div>
+    <div class="input-group">
+      <label for="confirmPassword">Confirm Password</label>
+      <input type="password" id="confirmPassword"
+            placeholder="Confirm password" minlength="8" required>
+    </div>
+
+    <!-- optional but recommended: lets the user choose worker / visitor -->
+    <div class="input-group">
+      <label for="role">Register as</label>
+      <select id="role">
+        <option value="visitor" selected>Visitor</option>
+        <option value="worker">Worker</option>
+      </select>
+    </div>
 
         <button type="submit">REGISTER USER</button>
 
@@ -48,7 +59,7 @@
     </div>
   </div>
 
-  <script src="script/script.js"></script>
+  <script src="script/auth_script.js"></script>
 </body>
 
 </html>
