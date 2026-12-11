@@ -27,37 +27,36 @@
           <input type="email" id="regEmail" placeholder="Enter work email" required>
         </div>
 
-       <div class="input-group">
-  <label for="regPassword">Password</label>
-  <input type="password" id="regPassword"
-         placeholder="Create password (min 8 chars)" minlength="8" required>
-</div>
+        <div class="input-group">
+          <label for="regPassword">Password</label>
+          <input type="password" id="regPassword" placeholder="Create password (min 8 chars)" minlength="8" required>
+        </div>
 
-    <div class="input-group">
-      <label for="confirmPassword">Confirm Password</label>
-      <input type="password" id="confirmPassword"
-            placeholder="Confirm password" minlength="8" required>
-    </div>
+        <div class="input-group">
+          <label for="confirmPassword">Confirm Password</label>
+          <input type="password" id="confirmPassword" placeholder="Confirm password" minlength="8" required>
+        </div>
 
-    <!-- optional but recommended: lets the user choose worker / visitor -->
-    <div class="input-group">
-      <label for="role">Register as</label>
-      <select id="role">
-        <option value="visitor" selected>Visitor</option>
-        <option value="worker">Worker</option>
-      </select>
-    </div>
+        <!-- optional but recommended: lets the user choose worker / visitor -->
+        <div class="input-group">
+          <label for="role">Register as</label>
+          
+          <select id="role" required class="role-select">
+            <option value="" disabled selected>Select account type</option>
+            <option value="worker">Worker</option>
+            <option value="visitor">Visitor</option>
+          </select>
+        </div>
 
-        <button type="submit">REGISTER USER</button>
+        <button type="submit" class="primary-button">REGISTER USER</button>
 
-        <a href="login.html" class="register-button">
-          BACK TO LOGIN
-        </a>
+        <a href="login.html" class="back-to-login">Already have an account? Login</a>
       </form>
 
       <p class="footer">Limpopo Economic Development Agency</p>
     </div>
   </div>
+  <script src="env.php"></script>
 
   <script src="script/auth_script.js"></script>
 </body>

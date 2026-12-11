@@ -75,6 +75,21 @@ button {
     font-weight: bold;
     cursor: pointer;
 }
+.forgot-password {
+    text-align: right;
+    margin-top: -10px;
+    margin-bottom: 20px;
+}
+
+.forgot-password a {
+    color: #176b35;
+    font-size: 14px;
+    text-decoration: none;
+}
+
+.forgot-password a:hover {
+    text-decoration: underline;
+}
 
 button:hover {
     background: #105027;
@@ -94,4 +109,45 @@ button:hover {
     h1 {
         font-size: 21px;
     }
+}
+/* REGISTER BUTTON */
+.primary-button {
+    width: 100%;
+    padding: 14px;
+    margin-top: 10px;
+    background: #176b35;
+    color: white;
+    border: none;
+    border-radius: 7px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.primary-button:hover {
+    background: #105027;
+}
+
+/* WORKER AND VISITOR DROPDOWN */
+.role-select {
+    width: 100%;
+    padding: 13px;
+    border: 1px solid #ccc;
+    border-radius: 7px;
+    font-size: 15px;
+    background: white;
+    cursor: pointer;
+}
+
+/* BACK TO LOGIN */
+.back-to-login {
+    display: block;
+    margin-top: 18px;
+    color: #176b35;
+    text-decoration: none;
+    font-size: 14px;
+}
+
+.back-to-login:hover {
+    text-decoration: underline;
 }
