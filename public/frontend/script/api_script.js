@@ -115,6 +115,11 @@ function setFormBusy(form, busy) {
 
 /* ---------------------------- page routing ---------------------------- */
 function switchPage(pageId) {
+  // Role-based page guards
+  if ((pageId === "userRegister" || pageId === "myPass") && !isUserRole()) return;
+  if (pageId === "adminScan" && !isSecurity()) return;
+  if (pageId === "adminRecords" && !isAdmin()) return;
+
   qsa(".page").forEach(p => p.classList.toggle("active", p.id === pageId));
   qsa(".nav-link").forEach(b =>
     b.classList.toggle("active", b.dataset.page === pageId)
@@ -123,19 +128,22 @@ function switchPage(pageId) {
   if (t) t.textContent = pageTitles[pageId] || pageId;
 
   if (pageId === "myPass" && isUserRole()) loadMyPass();
-  if (pageId === "adminRecords" && isStaffRole()) loadRecords();
+  if (pageId === "adminRecords" && isAdmin()) loadRecords();
 
   qs("#sidebar")?.classList.remove("open");
 }
-
-const isUserRole  = () => ["worker", "visitor"].includes(state.user?.role);
-const isStaffRole = () => ["security", "admin"].includes(state.user?.role);
 
 /* --------------------------- user / role UI --------------------------- */
 function getUserFromStorage() {
   try { return JSON.parse(localStorage.getItem("loggedInUser") || "null"); }
   catch { return null; }
 }
+
+// Force role to lowercase to avoid "Admin" vs "admin" bugs
+const getUserRole = () => (state.user?.role || "").toString().trim().toLowerCase();
+const isUserRole  = () => ["worker", "visitor"].includes(getUserRole());
+const isSecurity  = () => getUserRole() === "security";
+const isAdmin     = () => getUserRole() === "admin";
 
 function renderUserChip(user) {
   const chip = qs(".user-chip");
@@ -165,26 +173,69 @@ async function logout() {
 }
 
 function applyRoleUI() {
-  const user = state.user;
+  const role = getUserRole();
+  console.log("Current user role detected as:", role); // For debugging
+
   const userVisible  = isUserRole();
-  const staffVisible = isStaffRole();
+  const securityVisible = isSecurity();
+  const adminVisible = isAdmin();
 
+  // Save original label text to avoid overwriting it multiple times
   qsa(".role-label").forEach(label => {
-    const t = (label.textContent || "").toUpperCase();
-    if (t.includes("USER"))  label.style.display = userVisible  ? "" : "none";
-    if (t.includes("ADMIN")) label.style.display = staffVisible ? "" : "none";
+    if (!label.dataset.original) label.dataset.original = (label.textContent || "").trim().toUpperCase();
   });
 
-  qsa(".nav-link").forEach(btn => {
-    const p = btn.dataset.page;
-    if (p === "userRegister" || p === "myPass")
-      btn.style.display = userVisible ? "" : "none";
-    if (p === "adminScan" || p === "adminRecords")
-      btn.style.display = staffVisible ? "" : "none";
-  });
+  // 1. Hide ALL navigation links and role labels by default
+  qsa(".role-label").forEach(label => label.style.display = "none");
+  qsa(".nav-link").forEach(btn => btn.style.display = "none");
 
-  const landing = userVisible ? "userRegister" : "adminScan";
-  switchPage(landing);
+  // 2. Show USER navigation
+  if (userVisible) {
+    qsa(".role-label").forEach(label => {
+      if (label.dataset.original.includes("USER")) label.style.display = "";
+    });
+    qsa(".nav-link").forEach(btn => {
+      if (["userRegister", "myPass"].includes(btn.dataset.page)) btn.style.display = "";
+    });
+  }
+
+  // 3. Show SECURITY navigation (Only Scan QR)
+  if (securityVisible) {
+    qsa(".role-label").forEach(label => {
+      if (label.dataset.original.includes("ADMIN / SECURITY")) {
+        label.style.display = "";
+        label.textContent = "SECURITY PORTAL";
+      }
+    });
+    qsa(".nav-link").forEach(btn => {
+      if (btn.dataset.page === "adminScan") btn.style.display = "";
+    });
+  }
+
+  // 4. Show ADMIN navigation (Only Visit Records)
+  if (adminVisible) {
+    qsa(".role-label").forEach(label => {
+      if (label.dataset.original.includes("ADMIN / SECURITY")) {
+        label.style.display = "";
+        label.textContent = "ADMIN PORTAL";
+      }
+    });
+    qsa(".nav-link").forEach(btn => {
+      if (btn.dataset.page === "adminRecords") btn.style.display = "";
+    });
+  }
+
+  // 5. Set landing page
+  let landing = null;
+  if (userVisible) landing = "userRegister";
+  else if (securityVisible) landing = "adminScan";
+  else if (adminVisible) landing = "adminRecords";
+
+  if (landing) {
+    switchPage(landing);
+  } else {
+    toast("Unknown role. Please contact support.");
+  }
 
   if (userVisible) loadMyPass();
 }
@@ -256,6 +307,7 @@ function collectAssets() {
 
 async function handleVisitSubmit(e) {
   e.preventDefault();
+  if (!isUserRole()) return;
   const form = e.currentTarget;
 
   let assets;
@@ -274,14 +326,12 @@ async function handleVisitSubmit(e) {
     const d = unwrap(payload);
     showBanner("Devices registered. Your QR pass is ready.", "success");
 
-    // Reset the form
     form.reset();
     qsa("#deviceList .device-entry").forEach((entry, i) => {
       if (i > 0) entry.remove();
     });
     renumberDevices();
 
-    // Navigate to QR pass — loadMyPass() will re-fetch fresh state from the server
     switchPage("myPass");
     toast(`QR created: ${shorten(d.qr_code, 12)}`);
   } catch (err) {
@@ -367,6 +417,7 @@ async function loadMyPass() {
 
 /* ---------------------------- admin scan ---------------------------- */
 async function startScan() {
+  if (!isSecurity()) return;
   if (state.scanning) return;
   const reader = qs("#reader");
   if (!reader) return;
@@ -415,7 +466,6 @@ async function onScanSuccess(decodedText) {
 
   const fresh = await fetchRegistrationDetail(qr);
   if (fresh) renderAdminDetails(fresh);
-  loadRecords();
 }
 
 async function fetchRegistrationDetail(qrCode) {
@@ -489,6 +539,7 @@ function renderAdminDetails(detail, errorMessage) {
 }
 
 async function manualScan(direction) {
+  if (!isSecurity()) return;
   const qrCode = (qs("#manualPassId")?.value || "").trim();
   if (!qrCode) { toast("Enter a pass ID."); return; }
 
@@ -508,7 +559,6 @@ async function manualScan(direction) {
 
   const fresh = await fetchRegistrationDetail(qrCode);
   if (fresh) renderAdminDetails(fresh);
-  loadRecords();
 }
 
 /* ----------------------------- records ----------------------------- */
@@ -523,7 +573,7 @@ async function getAssetCount(qrCode) {
 }
 
 async function loadRecords() {
-  if (!isStaffRole()) return;
+  if (!isAdmin()) return;
   const tbody = qs("#recordsTable");
   if (!tbody) return;
   tbody.innerHTML = '<tr><td colspan="6" class="empty">Loading…</td></tr>';
@@ -543,7 +593,6 @@ function renderRecords() {
 
   const search = (qs("#recordSearch")?.value || "").toLowerCase();
 
-  // Group by registration
   const groups = new Map();
   for (const m of state.records) {
     const key = m.registration_id;
@@ -589,7 +638,6 @@ function renderRecords() {
       </tr>`;
   }).join("");
 
-  // Non-blocking device counts (cached)
   qsa("#recordsTable .devices-cell").forEach(async cell => {
     const count = await getAssetCount(cell.dataset.qr);
     cell.textContent = count;
@@ -598,7 +646,6 @@ function renderRecords() {
 
 /* ------------------------------- init ------------------------------- */
 document.addEventListener("DOMContentLoaded", async () => {
-  // Only run on the portal (index.html)
   if (!qs("#pageTitle")) return;
 
   const user = getUserFromStorage();
@@ -608,7 +655,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   renderUserChip(user);
   applyRoleUI();
 
-  // Form + interactions
   qs("#visitForm")?.addEventListener("submit", handleVisitSubmit);
   qs("#addDevice")?.addEventListener("click", addDeviceEntry);
   qsa(".remove-device").forEach(b => b.addEventListener("click", removeDeviceEntry));
