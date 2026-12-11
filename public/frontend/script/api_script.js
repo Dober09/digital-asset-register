@@ -466,6 +466,13 @@ async function onScanSuccess(decodedText) {
 
   const fresh = await fetchRegistrationDetail(qr);
   if (fresh) renderAdminDetails(fresh);
+
+  // NEW: Clear the details panel after 2.5 seconds to get ready for the next person
+  setTimeout(() => {
+    renderAdminDetails(null);
+    // Optional: Uncomment the line below if you want the camera to automatically turn back on
+    // startScan(); 
+  }, 2500);
 }
 
 async function fetchRegistrationDetail(qrCode) {
@@ -559,6 +566,13 @@ async function manualScan(direction) {
 
   const fresh = await fetchRegistrationDetail(qrCode);
   if (fresh) renderAdminDetails(fresh);
+
+  // NEW: Clear the input field and details panel after 2.5 seconds
+  setTimeout(() => {
+    const input = qs("#manualPassId");
+    if (input) input.value = "";
+    renderAdminDetails(null);
+  }, 2500);
 }
 
 /* ----------------------------- records ----------------------------- */
