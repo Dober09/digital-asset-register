@@ -1,9 +1,25 @@
 <?php
 // public/env.php
+$autoload = __DIR__ . '/../../vendor/autoload.php';
+
+if (!is_file($autoload)) {
+    http_response_code(500);
+    header('Content-Type: application/json');
+    echo json_encode([
+        'ok'    => false,
+        'error' => 'Composer autoloader not found at ' . $autoload . '. Run: composer install',
+    ]);
+    exit;
+}
+require $autoload;
+
+$dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/../..');
+$dotenv->load();
+
 header('Content-Type: application/javascript');
 
 // Set a default fallback just in case
-$apiBase = 'https://10.196.0.128:8443/api'; 
+$apiBase = $_SERVER['API_BASE'] ?? $_ENV['API_BASE']; 
 
 // Try to read the .env file (assuming it's one folder up from public/)
 $envPath = __DIR__ . '/../.env';
