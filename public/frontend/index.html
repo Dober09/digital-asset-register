@@ -87,6 +87,99 @@
   <div class="intro"><h2>Visit and movement records</h2><p>Review registered visits and the entry/exit status of each device.</p></div>
   <div class="panel"><div class="toolbar"><input id="recordSearch" placeholder="Search by person, pass ID or device..."></div><div class="table-wrap"><table><thead><tr><th>Pass ID</th><th>User</th><th>Devices</th><th>Inside</th><th>Outside</th><th>Registered</th></tr></thead><tbody id="recordsTable"><tr><td colspan="6" class="empty">No visit records yet.</td></tr></tbody></table></div></div>
 </section>
+
+<section class="page" id="adminUsers">
+  <div class="hero">
+    <div>
+      <span class="eyebrow light">ADMIN PORTAL</span>
+      <h2>Register Workers & Security Personnel</h2>
+      <p>Create new user accounts for workers and security staff.</p>
+    </div>
+  </div>
+  <div id="userStatusBanner" class="banner"></div>
+  <div class="panel">
+    <div class="section-title">
+      <h3>User Registration</h3>
+      <p>Create company accounts for workers and security personnel.</p>
+    </div>
+    <form id="createUserForm">
+      <div class="form-grid">
+        <div class="field">
+          <label>First Name *</label>
+          <input type="text" id="name" required>
+        </div>
+        <div class="field">
+          <label>Surname *</label>
+          <input type="text" id="surname" required>
+        </div>
+        <div class="field">
+          <label>Email *</label>
+          <input type="email" id="email" required>
+        </div>
+        <div class="field">
+          <label>Employee Number *</label>
+          <input type="text" id="employeeNumber" required>
+        </div>
+        <div class="field">
+          <label>Phone Number</label>
+          <input type="text" id="phone">
+        </div>
+        <div class="field">
+          <label>User Type *</label>
+          <select id="role" required>
+              <option value="">-- Select Role --</option>
+              <option value="worker">Worker</option>
+              <option value="security">Security</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Department</label>
+          <input type="text" id="department">
+        </div>
+        <div class="field">
+          <label>Temporary Password *</label>
+          <input type="password" id="password" required>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="button button-primary">Create User</button>
+      </div>
+  </form>
+  </div>
+  <div class="panel">
+    <div class="section-title">
+      <h3>Registered Users</h3>
+      <p>Manage workers and security personnel.</p>
+    </div>
+    <div class="toolbar">
+      <input type="text" id="userSearch" placeholder="Search users...">
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Employee #</th>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Role</th>
+            <th>Department</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="userTableBody">
+          <tr>
+            <td colspan="7" class="empty">
+                No users found.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</section>
+
 <footer>Digital Asset Register System · User QR pass and Admin verification · Fast Mobile Check-In &amp; Check-Out</footer>
 </main>
 <div class="toast" id="toast"></div>

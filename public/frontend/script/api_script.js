@@ -17,6 +17,7 @@ const pageTitles = {
   myPass: "My QR pass",
   adminScan: "Scan user QR pass",
   adminRecords: "Visit records",
+  adminUsers: "User Management"
 };
 
 /* ------------------------------ helpers ------------------------------ */
@@ -624,4 +625,200 @@ document.addEventListener("DOMContentLoaded", async () => {
     btn.addEventListener("click", () => switchPage(btn.dataset.page))
   );
   qs("#recordSearch")?.addEventListener("input", renderRecords);
+  qs("#createUserForm")
+  ?.addEventListener("submit", handleCreateUser);
+
+  qs("#userSearch")
+  ?.addEventListener("input", renderUsers);
+
+  if (state.user.role === "admin")
+  {
+      loadUsers();
+  }
 });
+
+/* ----------------------------- user management ----------------------------- */
+async function handleCreateUser(e)
+{
+  e.preventDefault();
+
+  const payload = {
+    name: document.getElementById("name").value.trim(),
+    surname: document.getElementById("surname").value.trim(),
+    email: document.getElementById("email").value.trim(),
+    employee_number:
+      document.getElementById("employeeNumber").value.trim(),
+    phone:
+      document.getElementById("phone").value.trim(),
+    role:
+      document.getElementById("role").value,
+    department:
+      document.getElementById("department").value.trim(),
+    password:
+      document.getElementById("password").value
+  };
+
+  try
+  {
+    const { ok, payload: response } =
+        await apiPost("create_user.php", payload);
+    if (!ok)
+    {
+        toast(
+            apiMessage(response,
+            "Failed to create user.")
+        );
+        return;
+    }
+
+    toast("User created successfully.");
+
+    e.target.reset();
+
+    loadUsers();
+  }
+  catch (err)
+  {
+      console.error(err);
+      toast("Server connection failed.");
+  }
+}
+
+async function loadUsers()
+{
+  const tbody =
+    document.getElementById("userTableBody");
+
+  if (!tbody)
+    return;
+
+  tbody.innerHTML =
+    `<tr>
+        <td colspan="7" class="empty">
+            Loading...
+        </td>
+    </tr>`;
+
+  const { ok, payload } =
+    await apiGet("list_users.php");
+
+  if (!ok)
+  {
+    tbody.innerHTML =
+    `<tr>
+        <td colspan="7" class="empty">
+            Unable to load users.
+        </td>
+    </tr>`;
+    return;
+  }
+
+  const users = unwrap(payload).users || [];
+
+  if (!users.length)
+  {
+    tbody.innerHTML =
+    `<tr>
+        <td colspan="7" class="empty">
+            No users found.
+        </td>
+    </tr>`;
+    return;
+  }
+
+  tbody.innerHTML = users.map(user => `
+    <tr>
+      <td>${escapeHtml(user.employee_number)}</td>
+      <td>${escapeHtml(user.name)}
+          ${escapeHtml(user.surname)}
+      </td>
+      <td>${escapeHtml(user.email)}</td>
+      <td>${escapeHtml(user.role)}</td>
+      <td>${escapeHtml(user.department || "")}</td>
+      <td>
+          ${user.isActive ? "Active" : "Inactive"}
+      </td>
+      <td>
+          <button
+              class="button button-outline reset-pass-btn"
+              data-id="${user.user_id}">
+              Reset Password
+          </button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+let allUsers = [];
+
+async function loadUsers()
+{
+    const tbody =
+        document.getElementById("userTableBody");
+
+    if (!tbody)
+        return;
+
+    const { ok, payload } =
+        await apiGet(
+            "list_users.php"
+        );
+
+    if (!ok)
+        return;
+
+    allUsers =
+        unwrap(payload).users || [];
+
+    renderUsers();
+}
+
+function renderUsers()
+{
+    const tbody =
+        document.getElementById(
+            "userTableBody"
+        );
+
+    const search =
+        (document.getElementById("userSearch")
+        ?.value || "")
+        .toLowerCase();
+
+    const filtered =
+        allUsers.filter(user =>
+            user.Name.toLowerCase().includes(search) ||
+            user.Surname.toLowerCase().includes(search) ||
+            user.Email.toLowerCase().includes(search) ||
+            user.EmployeeNumber.toLowerCase().includes(search)
+        );
+
+    if (!filtered.length)
+    {
+        tbody.innerHTML =
+        `<tr>
+            <td colspan="7" class="empty">
+                No users found.
+            </td>
+        </tr>`;
+
+        return;
+    }
+
+    tbody.innerHTML =
+        filtered.map(user => `
+            <tr>
+                <td>${escapeHtml(user.EmployeeNumber)}</td>
+                <td>${escapeHtml(user.Name)} ${escapeHtml(user.Surname)}</td>
+                <td>${escapeHtml(user.Email)}</td>
+                <td>${escapeHtml(user.Title)}</td>
+                <td>${escapeHtml(user.Department || '')}</td>
+                <td>
+                    ${user.IsActive ? 'Active' : 'Inactive'}
+                </td>
+                <td>
+                    -
+                </td>
+            </tr>
+        `).join('');
+}
