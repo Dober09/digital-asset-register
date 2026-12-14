@@ -180,7 +180,7 @@ function applyRoleUI() {
     const p = btn.dataset.page;
     if (p === "userRegister" || p === "myPass")
       btn.style.display = userVisible ? "" : "none";
-    if (p === "adminScan" || p === "adminRecords")
+    if (p === "adminScan" || p === "adminRecords" || p === "adminUsers")
       btn.style.display = staffVisible ? "" : "none";
   });
 
@@ -682,71 +682,6 @@ async function handleCreateUser(e)
       console.error(err);
       toast("Server connection failed.");
   }
-}
-
-async function loadUsers()
-{
-  const tbody =
-    document.getElementById("userTableBody");
-
-  if (!tbody)
-    return;
-
-  tbody.innerHTML =
-    `<tr>
-        <td colspan="7" class="empty">
-            Loading...
-        </td>
-    </tr>`;
-
-  const { ok, payload } =
-    await apiGet("list_users.php");
-
-  if (!ok)
-  {
-    tbody.innerHTML =
-    `<tr>
-        <td colspan="7" class="empty">
-            Unable to load users.
-        </td>
-    </tr>`;
-    return;
-  }
-
-  const users = unwrap(payload).users || [];
-
-  if (!users.length)
-  {
-    tbody.innerHTML =
-    `<tr>
-        <td colspan="7" class="empty">
-            No users found.
-        </td>
-    </tr>`;
-    return;
-  }
-
-  tbody.innerHTML = users.map(user => `
-    <tr>
-      <td>${escapeHtml(user.employee_number)}</td>
-      <td>${escapeHtml(user.name)}
-          ${escapeHtml(user.surname)}
-      </td>
-      <td>${escapeHtml(user.email)}</td>
-      <td>${escapeHtml(user.role)}</td>
-      <td>${escapeHtml(user.department || "")}</td>
-      <td>
-          ${user.isActive ? "Active" : "Inactive"}
-      </td>
-      <td>
-          <button
-              class="button button-outline reset-pass-btn"
-              data-id="${user.user_id}">
-              Reset Password
-          </button>
-      </td>
-    </tr>
-  `).join("");
 }
 
 let allUsers = [];

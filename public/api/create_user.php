@@ -1,124 +1,105 @@
 <?php
+declare(strict_types=1);
 
+require_once __DIR__ . '/../includes/cors.php';
+require_once __DIR__ . '/../includes/response.php';
+require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../config/db.php';
 
-header('Content-Type: application/json');
-
-session_start();
-
-if (!isset($_SESSION['user_id']))
+if ($_SERVER['REQUEST_METHOD'] !== 'POST')
 {
-    http_response_code(401);
-
-    echo json_encode([
-        'success' => false,
-        'message' => 'Unauthorized'
-    ]);
-
-    exit;
+    json_fail('Use POST.', 405);
 }
 
-if ($_SESSION['role'] !== 'admin')
+$user = current_user();
+
+if (!$user)
 {
-    http_response_code(403);
-
-    echo json_encode([
-        'success' => false,
-        'message' => 'Only admins can create users.'
-    ]);
-
-    exit;
+    json_fail('Not authenticated.', 401);
 }
 
-$data = json_decode(file_get_contents('php://input'), true);
+if ($user['role'] !== 'admin')
+{
+    json_fail('Only admins may create users.', 403);
+}
 
-$name = trim($data['name'] ?? '');
-$surname = trim($data['surname'] ?? '');
-$email = trim($data['email'] ?? '');
-$employeeNumber = trim($data['employee_number'] ?? '');
-$phone = trim($data['phone'] ?? '');
-$department = trim($data['department'] ?? '');
-$role = trim($data['role'] ?? '');
-$password = $data['password'] ?? '';
+$in = input();
+
+$name = trim((string)($in['name'] ?? ''));
+$surname = trim((string)($in['surname'] ?? ''));
+$email = strtolower(trim((string)($in['email'] ?? '')));
+$password = (string)($in['password'] ?? '');
+$role = trim((string)($in['role'] ?? ''));
 
 if (
-    empty($name) ||
-    empty($surname) ||
-    empty($email) ||
-    empty($employeeNumber) ||
-    empty($role) ||
-    empty($password)
+    $name === '' ||
+    $surname === '' ||
+    $email === '' ||
+    $password === '' ||
+    $role === ''
 )
 {
-    http_response_code(400);
-
-    echo json_encode([
-        'success' => false,
-        'message' => 'Missing required fields.'
-    ]);
-
-    exit;
+    json_fail('All fields are required.', 422);
 }
 
-$check = $pdo->prepare("
-    SELECT UserID
-    FROM Users
-    WHERE Email = ?
-       OR EmployeeNumber = ?
-");
+$validRoles = ['worker', 'security'];
 
-$check->execute([
-    $email,
-    $employeeNumber
-]);
-
-if ($check->fetch())
+if (!in_array($role, $validRoles, true))
 {
-    http_response_code(409);
-
-    echo json_encode([
-        'success' => false,
-        'message' => 'User already exists.'
-    ]);
-
-    exit;
+    json_fail('Invalid role.', 422);
 }
 
-$passwordHash = password_hash(
-    $password,
-    PASSWORD_DEFAULT
-);
+try
+{
+    $stmt = $pdo->prepare(
+        "SELECT id
+         FROM users
+         WHERE email = ?"
+    );
 
-$stmt = $pdo->prepare("
-    INSERT INTO Users
-    (
-        EmployeeNumber,
-        Name,
-        Surname,
-        Email,
-        Phone,
-        Department,
-        Title,
-        PasswordHash
-    )
-    VALUES
-    (
-        ?,?,?,?,?,?,?,?
-    )
-");
+    $stmt->execute([$email]);
 
-$stmt->execute([
-    $employeeNumber,
-    $name,
-    $surname,
-    $email,
-    $phone,
-    $department,
-    $role,
-    $passwordHash
-]);
+    if ($stmt->fetch())
+    {
+        json_fail('Email already exists.', 409);
+    }
 
-echo json_encode([
-    'success' => true,
-    'message' => 'User created successfully.'
-]);
+    $hash = password_hash(
+        $password,
+        PASSWORD_DEFAULT
+    );
+
+    $stmt = $pdo->prepare(
+        "INSERT INTO users
+        (
+            name,
+            surname,
+            email,
+            password_hash,
+            role
+        )
+        VALUES
+        (
+            ?, ?, ?, ?, ?
+        )"
+    );
+
+    $stmt->execute([
+        $name,
+        $surname,
+        $email,
+        $hash,
+        $role
+    ]);
+
+    json_ok([
+        'message' => 'User created successfully.'
+    ]);
+}
+catch (PDOException $e)
+{
+    json_fail(
+        'Database error: ' . $e->getMessage(),
+        500
+    );
+}

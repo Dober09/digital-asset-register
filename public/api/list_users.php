@@ -1,42 +1,43 @@
 <?php
+declare(strict_types=1);
 
+require_once __DIR__ . '/../includes/cors.php';
+require_once __DIR__ . '/../includes/response.php';
+require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../config/db.php';
 
-header('Content-Type: application/json');
+$user = current_user();
 
-session_start();
-
-if (!isset($_SESSION['user_id']))
+if (!$user)
 {
-    http_response_code(401);
-
-    exit;
+    json_fail('Not authenticated.', 401);
 }
 
-if ($_SESSION['role'] !== 'admin')
+try
 {
-    http_response_code(403);
+    $stmt = $pdo->query(
+        "SELECT
+            id,
+            name,
+            surname,
+            email,
+            role,
+            is_active,
+            created_at
+        FROM users
+        ORDER BY name, surname"
+    );
 
-    exit;
+    $users = $stmt->fetchAll();
+
+    json_ok([
+        'users' => $users
+    ]);
 }
-
-$stmt = $pdo->query("
-    SELECT
-        UserID,
-        EmployeeNumber,
-        Name,
-        Surname,
-        Email,
-        Department,
-        Title,
-        IsActive
-    FROM Users
-    ORDER BY Name
-");
-
-$users = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-echo json_encode([
-    'success' => true,
-    'users' => $users
-]);
+catch (PDOException $e)
+{
+    json_fail(
+        'Database error: ' . $e->getMessage(),
+        500
+    );
+}
